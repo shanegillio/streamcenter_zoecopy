@@ -44,6 +44,8 @@ enum GuideTheme {
   static let onChromeDim = Color.white.opacity(0.7)
   /// Darkish-yellow tint for the channel column's fallback (no-logo) glyphs.
   static let channelIcon = Color(red: 0.83, green: 0.64, blue: 0.12)
+  /// A lighter, livelier take on the app icon's red, for the Settings icons.
+  static let brandRed = Color(red: 1.0, green: 0.36, blue: 0.34)
   /// Selected (watched) game block tint (reads well on both appearances). Used
   /// for its outline and "LIVE" dot.
   static let live = Color(red: 0.80, green: 0.22, blue: 0.24)

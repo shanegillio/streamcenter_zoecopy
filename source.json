@@ -5,7 +5,7 @@
   "iconURL": "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/icon.png",
   "headerURL": "https://shanegillio.github.io/altstore-source/images/header.png",
   "website": "https://shanegillio.github.io/altstore-source",
-  "tintColor": "#E03030",
+  "tintColor": "#FF5C57",
   "featuredApps": [
     "app.streamcenter"
   ],
@@ -17,7 +17,7 @@
       "subtitle": "Live sports streams, zero ads.",
       "localizedDescription": "StreamCenter is your all-in-one hub for live sports streaming.\n\nWatch NFL, NBA, MLB, NHL, soccer, MMA, boxing, and more — pulled straight from the web, with no ads interrupting the action.\n\n• Add any sports streaming site as a custom source\n• Browse live and upcoming games across every league\n• Favorite your teams and leagues for instant access\n• Ad-free playback powered by a built-in content blocker\n• Supports m3u8 and DASH streams with native AVPlayer quality\n• No account required. No subscription. Completely free.",
       "iconURL": "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/icon.png",
-      "tintColor": "#E03030",
+      "tintColor": "#FF5C57",
       "screenshots": [
         "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/screenshot_home.png",
         "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/screenshot_landscape.png",
@@ -27,12 +27,12 @@
         {
           "version": "0.1",
           "date": "2026-12-09",
-          "size": 6714151,
+          "size": 6712801,
           "downloadURL": "https://github.com/shanegillio/streamcenter_zoecopy/releases/download/v0.1/StreamCenter-0.1.ipa",
           "localizedDescription": "Initial beta",
           "buildVersion": "1",
           "minOSVersion": "17.0",
-          "sha256": "9b8b6318ad60f8c3b58591fd68c9a1bb6950535bd68ceb41af5f133e48b882bc"
+          "sha256": "afc5f6287cd9aa1a3e428cdfa611ab2efd931a442a8ce7ceba72030914848560"
         }
       ],
       "appPermissions": {
@@ -53,7 +53,7 @@
       "identifier": "streamcenter_launch",
       "caption": "Watch live sports from any source — completely ad-free.",
       "date": "2026-05-14",
-      "tintColor": "#E03030",
+      "tintColor": "#FF5C57",
       "notify": true,
       "appID": "app.streamcenter"
     }

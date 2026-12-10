@@ -57,13 +57,8 @@ struct SettingsView: View {
         Toggle(isOn: $miniTV.animation()) {
           HStack(spacing: 12) {
             settingsIcon(systemName: "tv")
-            VStack(alignment: .leading, spacing: 3) {
-              Text("Mini TV")
-                .foregroundStyle(GuideTheme.onChrome)
-              Text("When in landscape mode, the game will play on a miniature TV. If off, tilting the screen switches to full screen.")
-                .font(.footnote)
-                .foregroundStyle(GuideTheme.onChromeDim)
-            }
+            Text("Mini TV")
+              .foregroundStyle(GuideTheme.onChrome)
           }
           .padding(.vertical, 2)
         }
@@ -87,6 +82,8 @@ struct SettingsView: View {
         }
       } header: {
         sectionHeader("Display")
+      } footer: {
+        sectionFooter("When in landscape mode, the game will play on a miniature TV. If off, tilting the screen switches to full screen.")
       }
 
       // MARK: Debugging
@@ -134,12 +131,12 @@ struct SettingsView: View {
 
   // MARK: - Helpers
 
-  /// Stylized settings glyph — a bare SF Symbol in the guide's amber/league
-  /// color (no filled square), matching the channel icons in the TV guide.
+  /// Stylized settings glyph — a bare SF Symbol in the app icon's red (no
+  /// filled square).
   private func settingsIcon(systemName: String) -> some View {
     Image(systemName: systemName)
       .font(.system(size: 17, weight: .semibold))
-      .foregroundStyle(GuideTheme.channelIcon)
+      .foregroundStyle(GuideTheme.brandRed)
       .frame(width: 30, height: 30)
   }
 
@@ -574,7 +571,7 @@ struct LeagueOrderView: View {
         ToolbarItem(placement: .topBarTrailing) {
           Button(isEditing ? "Done" : "Edit") { withAnimation { isEditing.toggle() } }
             .fontWeight(isEditing ? .semibold : .regular)
-            .tint(GuideTheme.channelIcon)
+            .tint(GuideTheme.brandRed)
         }
       }
       .navigationDestination(isPresented: $showHidden) { HiddenLeaguesView() }
@@ -583,7 +580,7 @@ struct LeagueOrderView: View {
   }
 
   /// iOS 27 reorders by dragging the row itself, so the handle can be ours
-  /// (yellow, to match). Earlier systems need edit mode for `onMove`, whose
+  /// (red, to match). Earlier systems need edit mode for `onMove`, whose
   /// handle is the system's gray one.
   @ViewBuilder
   private var reorderableList: some View {
@@ -618,7 +615,7 @@ struct LeagueOrderView: View {
           .accessibilityLabel("Hide")
           .transition(.move(edge: .leading).combined(with: .opacity))
         }
-        LeagueIcon(league: league, size: 34, showsBackground: false, symbolColor: GuideTheme.channelIcon)
+        LeagueIcon(league: league, size: 34, showsBackground: false, symbolColor: GuideTheme.brandRed)
         Text(league.displayName)
           .font(.body.weight(.medium))
           .foregroundStyle(GuideTheme.onChrome)
@@ -626,7 +623,7 @@ struct LeagueOrderView: View {
         if #available(iOS 27, *) {
           Image(systemName: "line.3.horizontal")
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(GuideTheme.channelIcon)
+            .foregroundStyle(GuideTheme.brandRed)
             .accessibilityHidden(true)
         }
       }
@@ -654,7 +651,7 @@ struct LeagueOrderView: View {
           HStack(spacing: 14) {
             Image(systemName: "eye.slash")
               .font(.system(size: 17, weight: .semibold))
-              .foregroundStyle(GuideTheme.channelIcon)
+              .foregroundStyle(GuideTheme.brandRed)
               .frame(width: 34)
             Text("Hidden").foregroundStyle(GuideTheme.onChrome)
             Spacer()
@@ -699,7 +696,7 @@ struct HiddenLeaguesView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Show \(league.displayName)")
-            LeagueIcon(league: league, size: 34, showsBackground: false, symbolColor: GuideTheme.channelIcon)
+            LeagueIcon(league: league, size: 34, showsBackground: false, symbolColor: GuideTheme.brandRed)
             Text(league.displayName)
               .font(.body.weight(.medium))
               .foregroundStyle(GuideTheme.onChrome)

@@ -82,6 +82,22 @@ struct TVStageView: View {
   /// disappeared (stopping the shared player → black full-screen video) and a
   /// new one restarted the stream search from scratch.
   var body: some View {
+    // Landscape centers the set on the physical screen: lay out edge to edge
+    // and keep the same inset on both sides — the larger of the two. Phones
+    // with a cutout on one side only (iPhone Duo) have lopsided safe areas,
+    // which pushed the set off-center.
+    GeometryReader { outer in
+      let inset = isLandscape
+        ? max(outer.safeAreaInsets.leading, outer.safeAreaInsets.trailing) : 0
+      stage
+        .padding(.horizontal, inset)
+        .ignoresSafeArea(edges: isLandscape ? .horizontal : [])
+    }
+    .frame(height: isLandscape ? nil : 200)
+    .padding(.horizontal, isLandscape ? 0 : 16)
+  }
+
+  private var stage: some View {
     GeometryReader { geo in
       let size = landscapeScreenSize(in: geo.size)
       ZStack {
@@ -108,8 +124,6 @@ struct TVStageView: View {
           .padding(.trailing, isLandscape ? edgePad : 10)
       }
     }
-    .frame(height: isLandscape ? nil : 200)
-    .padding(.horizontal, isLandscape ? 0 : 16)
   }
 
   /// Largest 16:9 screen that fits, reserving symmetric room on both sides for
