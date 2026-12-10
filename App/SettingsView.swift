@@ -129,13 +129,14 @@ struct SettingsView: View {
 
   // MARK: - Helpers
 
-  /// Stylized settings glyph — a bare SF Symbol in the app icon's red (no
-  /// filled square).
+  /// Settings glyph — a white SF Symbol on a coral circle, so it stands out
+  /// against the blue rows.
   private func settingsIcon(systemName: String) -> some View {
     Image(systemName: systemName)
-      .font(.system(size: 17, weight: .semibold))
-      .foregroundStyle(GuideTheme.brandRed)
+      .font(.system(size: 14, weight: .semibold))
+      .foregroundStyle(.white)
       .frame(width: 30, height: 30)
+      .background(Circle().fill(GuideTheme.brandRed))
   }
 
   private func settingsRow(icon: String, title: String, count: Int) -> some View {
