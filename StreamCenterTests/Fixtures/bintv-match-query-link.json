@@ -1,0 +1,11 @@
+{
+  "away": "Washington Nationals",
+  "expectedNextHop": "https://sources.bintv.online/?match=washington-nationals-vs-baltimore-orioles",
+  "home": "Baltimore Orioles",
+  "html": "<html><body>\n<a href=\"https://discord.com/invite/fmu4hpdjpg\">Join our Discord</a>\n<div class=\"c-card\"><a href=\"https://sources.bintv.online/?match=washington-nationals-vs-baltimore-orioles\">Washington Nationals vs Baltimore Orioles</a></div>\n<div class=\"c-card\"><a href=\"https://sources.bintv.online/?match=texas-rangers-vs-cleveland-guardians\">Texas Rangers vs Cleveland Guardians</a></div>\n</body></html>",
+  "league": "mlb",
+  "name": "bintv-match-query-link",
+  "notes": "Synthetic: reconstructed from a 2026-09-29 traversal log, not a verbatim recording. bintv puts the game slug in a QUERY parameter on a sibling domain; the query must still count.",
+  "recordedAt": "2026-09-29T00:00:00Z",
+  "url": "https://www.bintv.net/?m=0"
+}

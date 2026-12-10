@@ -11,13 +11,25 @@ import AVKit
 final class AirPlayController {
   static let shared = AirPlayController()
 
-  /// True while the current audio route outputs to AirPlay or HDMI.
+  /// True while the audio route is AirPlay or HDMI — picked from the app's
+  /// AirPlay button or by Screen Mirroring, which end up the same: what's
+  /// loaded now goes to the TV as a stream.
   private(set) var isExternalActive = false
+  /// True while the player's video is actually on the TV (AirPlay video) —
+  /// the phone becomes a remote. A site's own player only sends audio.
+  private(set) var isVideoOnTV = false
+  /// True while the phone's screen is mirrored (or recorded). The player's
+  /// video still goes to the TV full screen as AirPlay video
+  /// (`usesExternalPlaybackWhileExternalScreenIsActive`); only a site's own
+  /// player shows on the TV as a copy of the phone's screen.
+  private(set) var isMirroring = false
   /// Friendly name of the external destination (e.g. "Living Room"), for the
   /// "Playing on …" label. Falls back to a generic name.
   private(set) var routeName = "AirPlay"
 
   private var observer: NSObjectProtocol?
+  private var captureObserver: NSObjectProtocol?
+  private var externalPlaybackObservation: NSKeyValueObservation?
 
   private init() {
     configureAudioSession()
@@ -28,6 +40,21 @@ final class AirPlayController {
       queue: .main
     ) { [weak self] _ in
       Task { @MainActor in self?.refresh() }
+    }
+    // Mirroring routes audio to the TV too; telling it apart from AirPlay
+    // video takes the screen's capture state.
+    captureObserver = NotificationCenter.default.addObserver(
+      forName: UIScreen.capturedDidChangeNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in self?.refresh() }
+    }
+    externalPlaybackObservation = PlaybackEngine.shared.player.observe(
+      \.isExternalPlaybackActive, options: [.initial, .new]
+    ) { [weak self] player, _ in
+      let active = player.isExternalPlaybackActive
+      Task { @MainActor in self?.isVideoOnTV = active }
     }
   }
 
@@ -45,6 +72,8 @@ final class AirPlayController {
   }
 
   private func refresh() {
+    isMirroring = UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.screen }.contains { $0.isCaptured }
     let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
     if let external = outputs.first(where: {
       $0.portType == .airPlay || $0.portType == .HDMI
@@ -54,5 +83,7 @@ final class AirPlayController {
     } else {
       isExternalActive = false
     }
+    // The TV fetches the stream itself: let it reach the stream proxy.
+    LocalHLSProxy.shared.sharesOnLAN = isExternalActive
   }
 }

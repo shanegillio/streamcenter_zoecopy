@@ -35,6 +35,7 @@ struct TraversalLogView: View {
     }
     .navigationTitle("Traversal Log")
     .navigationBarTitleDisplayMode(.inline)
+    .darkNavigationBar()
     .toolbar {
       if let exportURL {
         ToolbarItem(placement: .topBarTrailing) {
@@ -138,6 +139,14 @@ struct TraversalLogView: View {
         hopChip(session.meaningfulHopCount)
         streamChip(session)
         outcomeChip(session)
+      }
+      // v2.74: plain-language verdict first; the raw walk summary below it.
+      let diagnosis = TraversalDiagnosis.diagnose(session)
+      if diagnosis.isFailure, session.endedAt != nil {
+        Label(diagnosis.headline, systemImage: "stethoscope")
+          .font(.caption.weight(.medium))
+          .foregroundStyle(.orange)
+          .lineLimit(1)
       }
       // v2.49: surface why a session stalled at Hop 1 right in the row.
       // Without this, diagnosing 5-of-6-sources-stuck-at-homepage means
@@ -248,6 +257,18 @@ struct TraversalSessionDetailView: View {
           }
         }
       }
+      // v2.74: the plain-language verdict, with the explanation.
+      Section("Diagnosis") {
+        let d = TraversalDiagnosis.diagnose(session)
+        VStack(alignment: .leading, spacing: 4) {
+          Label(d.headline, systemImage: d.isFailure ? "stethoscope" : "checkmark.circle")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(d.isFailure ? .orange : .green)
+          Text(d.detail)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+      }
       // Navigation hops — show both meaningful and raw so user sees
       // whether trivial redirects inflated the raw count.
       Section("Navigation (\(session.meaningfulHopCount) meaningful, \(session.maxHopReached) raw)") {
@@ -322,6 +343,7 @@ struct TraversalSessionDetailView: View {
     }
     .navigationTitle("Session")
     .navigationBarTitleDisplayMode(.inline)
+    .darkNavigationBar()
     .sheet(isPresented: Binding(get: { avPlayer != nil }, set: { if !$0 { avPlayer = nil } })) {
       if let p = avPlayer {
         VideoPlayer(player: p)
@@ -337,7 +359,7 @@ struct TraversalSessionDetailView: View {
     // (only the URL); attempt a bare play with a mobile UA. If the
     // stream needs auth, the user can retry from PlayerView's strip.
     var headers: [String: String] = [:]
-    headers["User-Agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    headers["User-Agent"] = HTTP.safariUserAgent
     if let host = URL(string: session.sourceURL)?.host {
       headers["Referer"] = "https://\(host)"
       headers["Origin"]  = "https://\(host)"

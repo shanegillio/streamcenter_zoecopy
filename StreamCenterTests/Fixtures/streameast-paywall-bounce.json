@@ -1,0 +1,11 @@
+{
+  "away": "Paris Saint-Germain",
+  "expectedNextHop": "",
+  "home": "Nice",
+  "html": "<html><body>\n<nav><a href=\"/\">StreamEast</a></nav>\n<h1>Go Premium</h1>\n<p>This stream is for premium members.</p>\n<a class=\"btn\" href=\"/checkout/?plan=monthly\">Upgrade</a>\n<a href=\"/soccer/nice-e2502-vs-paris-saint-germain-e160/\">Back to Nice vs Paris Saint-Germain</a>\n</body></html>",
+  "league": "ligue1",
+  "name": "streameast-paywall-bounce",
+  "notes": "Synthetic, modelled on a 2026-11-21 simulator traversal: on /buy-premium/?redirect=<game> the walk navigated back to the game page, which bounced here again (nav_loop). A paywall is terminal: no next hop.",
+  "recordedAt": "2026-11-21T00:00:00Z",
+  "url": "https://v2.streameast.ga/buy-premium/?from=stream&redirect=%2Fsoccer%2Fnice-e2502-vs-paris-saint-germain-e160%2F"
+}

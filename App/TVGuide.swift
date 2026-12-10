@@ -44,14 +44,14 @@ enum GuideTheme {
   static let onChromeDim = Color.white.opacity(0.7)
   /// Darkish-yellow tint for the channel column's fallback (no-logo) glyphs.
   static let channelIcon = Color(red: 0.83, green: 0.64, blue: 0.12)
-  /// Live game block tint (reads well on both appearances). Used for the live
-  /// block's outline, "LIVE" label, and team names.
+  /// Selected (watched) game block tint (reads well on both appearances). Used
+  /// for its outline and "LIVE" dot.
   static let live = Color(red: 0.80, green: 0.22, blue: 0.24)
-  /// Live blocks use a light-red fill (instead of a solid red one) so the red
-  /// "now" line stays visible through them; paired with the `live` red outline.
+  /// The selected block uses a light-red fill (instead of a solid red one) so
+  /// the red "now" line stays visible through it; paired with the `live` outline.
   static let liveFill = Color(light: Color(red: 0.99, green: 0.89, blue: 0.90),
                              dark: Color(red: 0.32, green: 0.11, blue: 0.13))
-  /// Text drawn on a live (light-red) block.
+  /// Text drawn on the selected (light-red) block.
   static let liveText = Color(light: Color(red: 0.72, green: 0.13, blue: 0.16),
                              dark: Color(red: 1.0, green: 0.62, blue: 0.64))
   /// Hairline separators between rows / channels.
@@ -123,6 +123,8 @@ struct GuideChannel: Identifiable {
   let number: Int?
   /// Games on this row, sorted by start time, guaranteed non-overlapping.
   let games: [Game]
+  /// Set for a whip-around channel's own row ("NFL RZ").
+  var label: String? = nil
 
   var displayNumber: String { number.map(String.init) ?? "" }
 }
@@ -160,6 +162,9 @@ enum TVGuideLayout {
   }
 
   static func endTime(for game: Game, now: Date) -> Date {
+    if let end = game.scheduledEnd {
+      return (game.isLive && now > end) ? now.addingTimeInterval(30 * 60) : end
+    }
     let s = startTime(for: game, now: now)
     let dur = TimeInterval(game.league.typicalDurationMinutes * 60)
     let natural = s.addingTimeInterval(dur)
@@ -178,10 +183,18 @@ enum TVGuideLayout {
 
   /// Calendar pinned to ET so the timeline's half-hour grid lines up with the
   /// ET game-time labels used throughout the app.
-  private static var etCalendar: Calendar {
+  private static let etCalendar: Calendar = {
     var c = Calendar(identifier: .gregorian)
     c.timeZone = TimeZone(identifier: "America/New_York") ?? c.timeZone
     return c
+  }()
+
+  /// The guide only covers today (the timeline ends at midnight ET), so a game
+  /// starting at or after midnight has no row. HomeView applies the same
+  /// cutoff to its feed so hidden games are never stream-matched, auto-tuned,
+  /// or surfed to.
+  static func isOnGuide(_ game: Game, now: Date) -> Bool {
+    startTime(for: game, now: now) < endOfDay(now, cal: etCalendar)
   }
 
   static func axis(for games: [Game], now: Date) -> Axis {
@@ -222,26 +235,29 @@ enum TVGuideLayout {
     return max(endTime(for: game, now: now), minEnd)
   }
 
-  /// Build the channel rows. Leagues are ordered by popularity; within a
-  /// league, games are greedily packed into the fewest non-overlapping rows.
-  static func channels(live: [Game], upcoming: [Game], now: Date) -> [GuideChannel] {
+  /// Build the channel rows. Within a league, games are greedily packed into
+  /// the fewest non-overlapping rows; `rank` is the user's league order.
+  static func channels(live: [Game], upcoming: [Game], now: Date,
+                       rank: (SportLeague) -> Int) -> [GuideChannel] {
     let windowStart = floorToHalfHour(now, cal: etCalendar)
-    // The guide only covers today (the timeline ends at midnight), so drop any
-    // game that starts at or after midnight. Otherwise its block is positioned
-    // past the axis end and renders off-screen, leaving an empty-looking row.
-    let dayEnd = endOfDay(now, cal: etCalendar)
-    let all = (live + upcoming).filter { startTime(for: $0, now: now) < dayEnd }
+    // A game starting past midnight would be positioned beyond the axis end
+    // and render off-screen, leaving an empty-looking row.
+    let all = (live + upcoming).filter { isOnGuide($0, now: now) }
     let byLeague = Dictionary(grouping: all, by: { $0.league })
     let orderedLeagues = byLeague.keys.sorted {
-      if $0.popularityRank != $1.popularityRank {
-        return $0.popularityRank < $1.popularityRank
-      }
-      return $0.displayName < $1.displayName
+      rank($0) != rank($1) ? rank($0) < rank($1) : $0.displayName < $1.displayName
     }
 
     var channels: [GuideChannel] = []
     for league in orderedLeagues {
-      let games = (byLeague[league] ?? []).sorted {
+      let leagueGames = byLeague[league] ?? []
+      // A whip-around channel is its own row, never packed with games.
+      for g in leagueGames {
+        guard let whip = g.whipAround else { continue }
+        channels.append(GuideChannel(id: g.id, league: league, number: nil, games: [g],
+                                     label: whip.channelLabel))
+      }
+      let games = leagueGames.filter { $0.whipAround == nil }.sorted {
         startTime(for: $0, now: now) < startTime(for: $1, now: now)
       }
       // Greedy row packing: place each game in the first row whose previous
@@ -271,20 +287,22 @@ enum TVGuideLayout {
       }
     }
     // Channels with a live game always sit at the top. Within each group
-    // (live, then upcoming) order chronologically by the next game on the
-    // channel, so what's on now / up next leads. Ties break on popularity
-    // then name for stable ordering.
+    // (live, then upcoming) leagues follow the user's order; a league's own
+    // rows go chronologically by their next game.
     return channels.sorted { a, b in
-      let aLive = a.games.contains { $0.isLive }
-      let bLive = b.games.contains { $0.isLive }
+      // Same "on now" rule the blocks use for their LIVE label.
+      let aLive = a.games.contains { $0.isCurrentlyLive }
+      let bLive = b.games.contains { $0.isCurrentlyLive }
       if aLive != bLive { return aLive }
+      if a.league != b.league {
+        let ra = rank(a.league), rb = rank(b.league)
+        return ra != rb ? ra < rb : a.league.displayName < b.league.displayName
+      }
+      // A league's whip-around channel (RedZone) heads its rows.
+      if (a.label != nil) != (b.label != nil) { return a.label != nil }
       let sa = a.games.map { startTime(for: $0, now: now) }.min() ?? .distantFuture
       let sb = b.games.map { startTime(for: $0, now: now) }.min() ?? .distantFuture
-      if sa != sb { return sa < sb }
-      if a.league.popularityRank != b.league.popularityRank {
-        return a.league.popularityRank < b.league.popularityRank
-      }
-      return a.league.displayName < b.league.displayName
+      return sa < sb
     }
   }
 }
@@ -295,8 +313,9 @@ enum TVGuideLayout {
 /// horizontally scrollable timeline of game blocks on the right. The whole
 /// thing scrolls vertically.
 struct TVGuideView: View {
-  let live: [Game]
-  let upcoming: [Game]
+  /// Rows from `TVGuideLayout.channels`, computed once by the caller (which
+  /// also needs them for channel surfing).
+  let channels: [GuideChannel]
   let selectedGameID: String?
   /// Width available to the whole guide (card width). Used to give the inner
   /// horizontal ScrollView a definite width so it doesn't report an oversized
@@ -304,17 +323,11 @@ struct TVGuideView: View {
   var availableWidth: CGFloat = 0
   let onSelect: (Game) -> Void
 
-  private var now: Date { Date() }
-  private var channels: [GuideChannel] {
-    TVGuideLayout.channels(live: live, upcoming: upcoming, now: now)
-  }
-  private var axis: TVGuideLayout.Axis {
-    TVGuideLayout.axis(for: live + upcoming, now: now)
-  }
-
   var body: some View {
+    let now = Date()
+    let axis = TVGuideLayout.axis(for: channels.flatMap(\.games), now: now)
     VStack(spacing: 0) {
-      dateBar
+      dateBar(now: now)
       HStack(alignment: .top, spacing: 0) {
         channelColumn
         ScrollView(.horizontal, showsIndicators: false) {
@@ -347,7 +360,7 @@ struct TVGuideView: View {
     .background(GuideTheme.surface)
   }
 
-  private var dateBar: some View {
+  private func dateBar(now: Date) -> some View {
     Text(Self.dateFormatter.string(from: now))
       .font(.headline.weight(.semibold))
       .foregroundStyle(GuideTheme.onChrome)
@@ -393,17 +406,12 @@ struct TVGuideView: View {
 /// Left-column cell: league logo + optional channel number.
 struct GuideChannelCell: View {
   let channel: GuideChannel
-  @Environment(FavoritesStore.self) private var favorites
-
-  /// A channel is "favorited" when its league (or the league's parent sport)
-  /// is a favorite — the channel-level counterpart to a game's team favorite.
-  private var isFavorited: Bool { favorites.isLeagueFavorite(channel.league) }
 
   var body: some View {
     VStack(spacing: 6) {
       // Channel-style label: abbreviated league + number (e.g. "MLB 1"). Every
       // channel shows a number — single-row leagues default to 1.
-      Text("\(channel.league.channelCode) \(channel.number ?? 1)")
+      Text(channel.label ?? "\(channel.league.channelCode) \(channel.number ?? 1)")
         .font(.system(size: 13, weight: .semibold))
         .foregroundStyle(GuideTheme.onChrome)
         .lineLimit(1)
@@ -418,14 +426,6 @@ struct GuideChannelCell: View {
     .padding(.horizontal, 4)
     .frame(width: GuideTheme.channelColumnWidth, height: GuideTheme.rowHeight)
     .background(GuideTheme.chromeColumn)
-    .overlay(alignment: .topLeading) {
-      if isFavorited {
-        Image(systemName: "star.fill")
-          .font(.system(size: 11))
-          .foregroundStyle(.yellow)
-          .padding(4)
-      }
-    }
   }
 }
 
@@ -500,7 +500,6 @@ struct GuideTimelineRow: View {
 struct GuideGameBlock: View {
   let game: Game
   let isSelected: Bool
-  @Environment(FavoritesStore.self) private var favorites
 
   private var usesLeagueFallback: Bool {
     ESPNScoreboardService.apiPath(for: game.league) == nil
@@ -508,7 +507,6 @@ struct GuideGameBlock: View {
   private var isSingle: Bool {
     game.isEvent || game.awayTeam.isEmpty || game.awayTeam == "TBD"
   }
-  private var isFavorited: Bool { favorites.isFavoriteGame(game) }
   private var isLive: Bool { game.isCurrentlyLive }
 
   var body: some View {
@@ -516,33 +514,21 @@ struct GuideGameBlock: View {
       teamRows
       status
     }
-    .foregroundStyle(isLive ? GuideTheme.liveText : .white)
+    .foregroundStyle(isSelected ? GuideTheme.liveText : .white)
     .padding(.horizontal, 14)
     .padding(.vertical, 8)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    // Only the watched game is red — a light-red fill (so the red now-line
+    // stays visible through it) with a thick red outline — so it stands out
+    // from the rest of the guide, live or not, which all stay blue.
     .background(
       RoundedRectangle(cornerRadius: 12)
-        .fill(isLive ? GuideTheme.liveFill : GuideTheme.panelBright)
-    )
-    // Live blocks get a light-red fill plus a solid red outline (so they still
-    // read as "on now" while the red now-line stays visible through them); the
-    // thicker selection outline sits on top when this is the watched game.
-    .overlay(
-      RoundedRectangle(cornerRadius: 12)
-        .stroke(isLive ? GuideTheme.live : Color.clear, lineWidth: 2.5)
+        .fill(isSelected ? GuideTheme.liveFill : GuideTheme.panelBright)
     )
     .overlay(
       RoundedRectangle(cornerRadius: 12)
         .stroke(isSelected ? GuideTheme.live : Color.clear, lineWidth: 6)
     )
-    .overlay(alignment: .topLeading) {
-      if isFavorited {
-        Image(systemName: "star.fill")
-          .font(.system(size: 12))
-          .foregroundStyle(.yellow)
-          .padding(6)
-      }
-    }
     .clipShape(RoundedRectangle(cornerRadius: 12))
   }
 
@@ -557,20 +543,20 @@ struct GuideGameBlock: View {
   @ViewBuilder
   private var teamRows: some View {
     if isSingle {
-      teamRow(name: game.homeTeam)
+      teamRow(name: game.homeTeam, logo: game.homeLogo)
     } else {
       VStack(alignment: .leading, spacing: 8) {
-        teamRow(name: game.homeTeam)
-        teamRow(name: game.awayTeam)
+        teamRow(name: game.homeTeam, logo: game.homeLogo)
+        teamRow(name: game.awayTeam, logo: game.awayLogo)
       }
     }
   }
 
   @ViewBuilder
-  private func teamRow(name: String) -> some View {
+  private func teamRow(name: String, logo: URL?) -> some View {
     HStack(spacing: 10) {
       if showsTeamIcons {
-        TeamLogo(teamName: name, league: game.league, size: 30)
+        TeamLogo(teamName: name, league: game.league, url: logo, size: 30)
       }
       Text(name)
         .font(.system(size: 18, weight: .bold))
@@ -587,7 +573,7 @@ struct GuideGameBlock: View {
   private var status: some View {
     if isLive {
       HStack(spacing: 5) {
-        Circle().fill(GuideTheme.live).frame(width: 7, height: 7)
+        Circle().fill(isSelected ? GuideTheme.live : .white).frame(width: 7, height: 7)
         Text("LIVE").font(.system(size: 16, weight: .heavy))
       }
     } else {

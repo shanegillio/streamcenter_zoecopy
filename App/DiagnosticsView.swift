@@ -32,7 +32,7 @@ struct DiagnosticsView: View {
       } header: {
         Text("Source")
       } footer: {
-        Text("Re-running calls fetchAvailableLeagues, which scrapes the homepage plus per-league section probes. Each scrape is recorded below.")
+        Text("Re-running refreshes today's games, which scrapes each enabled source's homepage. Each scrape is recorded below.")
       }
 
       let scrapes = registry.recentScrapes(for: source.id)
@@ -57,32 +57,12 @@ struct DiagnosticsView: View {
             Text("\(links.count)").font(.caption).foregroundStyle(.secondary)
           }
         } footer: {
-          Text("Every anchor + countdown card the scraper extracted from the most recent scrape. GAME badge = passes isGameLink. LEAGUE badge = detectLeague resolved.")
+          Text("Every anchor + countdown card the scraper extracted from the most recent scrape.")
         }
       } else if !scrapes.isEmpty {
         Section {
           Label("No links extracted on the last successful scrape", systemImage: "exclamationmark.triangle")
             .foregroundStyle(.orange)
-        }
-      }
-
-      // MARK: Logo Loading
-      let logoEntries = TeamLogoDiagnostics.shared.entries
-      let summary = TeamLogoDiagnostics.shared.summary
-      if !logoEntries.isEmpty {
-        Section {
-          summaryRow(summary)
-          ForEach(logoEntries.prefix(50)) { entry in
-            logoRow(entry)
-          }
-        } header: {
-          HStack {
-            Text("Logo Loading")
-            Spacer()
-            Text("\(logoEntries.count)").font(.caption).foregroundStyle(.secondary)
-          }
-        } footer: {
-          Text("Per-team logo resolution and image-fetch timings. resolve = TeamLogoCache → TeamLogoService lookup. fetch = URLSession PNG download (warmed by LogoPrefetcher). cacheHit = URLCache hit ⇒ instant render.")
         }
       }
     }
@@ -193,7 +173,6 @@ struct DiagnosticsView: View {
 
   @ViewBuilder
   private func linkRow(_ link: ScrapedLink) -> some View {
-    let isGame = passesIsGameLink(link)
     VStack(alignment: .leading, spacing: 4) {
       Text(link.href)
         .font(.caption.monospaced())
@@ -212,127 +191,8 @@ struct DiagnosticsView: View {
           .foregroundStyle(.orange)
           .lineLimit(1)
       }
-      if isGame {
-        Text("GAME")
-          .font(.caption2.weight(.bold))
-          .padding(.horizontal, 5)
-          .padding(.vertical, 1)
-          .background(Color.green.opacity(0.15), in: Capsule())
-          .foregroundStyle(.green)
-      }
     }
     .padding(.vertical, 2)
-  }
-
-  /// Mirror of `CustomStreamSource.isGameLink`'s public contract — we can't
-  /// call the private method, so the view re-implements a simplified version
-  /// (URL pattern only) sufficient for the GAME badge.
-  private func passesIsGameLink(_ link: ScrapedLink) -> Bool {
-    guard let url = URL(string: link.href) else { return false }
-    let segs = url.pathComponents.filter { $0 != "/" }
-    if link.href.contains("#upcoming-") { return true }
-    guard segs.count >= 2 else { return false }
-    let path = url.path.lowercased()
-    let text = link.text.lowercased()
-    if text.contains(" vs ") || text.contains(" vs. ") || text.contains(" @ ") { return true }
-    if path.contains("-vs-") || path.contains("-vs.") { return true }
-    if !link.status.isEmpty && link.status.count < 60 { return true }
-    if segs.contains(where: { $0.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil }) {
-      return true
-    }
-    return false
-  }
-
-  // MARK: - Logo Loading subviews
-
-  @ViewBuilder
-  private func summaryRow(_ s: (total: Int, cached: Int, network: Int, failed: Int, pending: Int, unresolved: Int)) -> some View {
-    HStack(spacing: 10) {
-      summaryPill("TOTAL", value: s.total, color: .secondary)
-      summaryPill("CACHE", value: s.cached, color: .green)
-      summaryPill("NET", value: s.network, color: .blue)
-      if s.failed > 0    { summaryPill("FAIL", value: s.failed, color: .red) }
-      if s.pending > 0   { summaryPill("PEND", value: s.pending, color: .orange) }
-      if s.unresolved > 0 { summaryPill("?", value: s.unresolved, color: .gray) }
-    }
-    .padding(.vertical, 2)
-  }
-
-  private func summaryPill(_ label: String, value: Int, color: Color) -> some View {
-    VStack(spacing: 0) {
-      Text("\(value)").font(.headline.monospacedDigit())
-      Text(label).font(.caption2.weight(.bold)).foregroundStyle(color)
-    }
-    .frame(maxWidth: .infinity)
-  }
-
-  private func logoRow(_ entry: TeamLogoDiagnostics.Entry) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack {
-        Text(entry.team).font(.body.weight(.medium))
-        Spacer()
-        Text(entry.league.displayName)
-          .font(.caption2.weight(.semibold))
-          .foregroundStyle(entry.league.accentColor)
-      }
-      if let url = entry.url {
-        Text(url.absoluteString)
-          .font(.caption.monospaced())
-          .foregroundStyle(.blue)
-          .lineLimit(1)
-          .truncationMode(.middle)
-      } else {
-        Text("no URL resolved")
-          .font(.caption.monospaced())
-          .foregroundStyle(.orange)
-      }
-      HStack(spacing: 6) {
-        resolveBadge(entry.resolveSource)
-        Text("resolve \(entry.resolveMs)ms")
-          .font(.caption2.monospacedDigit())
-          .foregroundStyle(.secondary)
-        fetchBadge(entry.fetchOutcome)
-        if let ms = entry.fetchMs {
-          Text("fetch \(ms)ms")
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
-        }
-      }
-    }
-    .padding(.vertical, 2)
-  }
-
-  private func resolveBadge(_ source: TeamLogoDiagnostics.ResolveSource) -> some View {
-    let (label, color): (String, Color) = {
-      switch source {
-      case .staticTable:  return ("STATIC", .blue)
-      case .espn:         return ("ESPN", .purple)
-      case .unresolved:   return ("UNRESOLVED", .orange)
-      }
-    }()
-    return Text(label)
-      .font(.caption2.weight(.bold))
-      .padding(.horizontal, 5)
-      .padding(.vertical, 1)
-      .background(color.opacity(0.15), in: Capsule())
-      .foregroundStyle(color)
-  }
-
-  private func fetchBadge(_ outcome: TeamLogoDiagnostics.FetchOutcome) -> some View {
-    let (label, color): (String, Color) = {
-      switch outcome {
-      case .pending:      return ("PENDING", .orange)
-      case .cacheHit:     return ("CACHE", .green)
-      case .networkOK:    return ("NET", .blue)
-      case .failed:       return ("FAILED", .red)
-      }
-    }()
-    return Text(label)
-      .font(.caption2.weight(.bold))
-      .padding(.horizontal, 5)
-      .padding(.vertical, 1)
-      .background(color.opacity(0.15), in: Capsule())
-      .foregroundStyle(color)
   }
 
   // MARK: - Actions
@@ -343,8 +203,8 @@ struct DiagnosticsView: View {
       isRunning = false
       refreshKey += 1
     }
-    // v2.32: refresh by re-running the canonical orchestrator. Each
-    // source's homepage scrape will record fresh diagnostics.
+    // Re-run the canonical orchestrator; each source's homepage scrape
+    // records fresh diagnostics.
     _ = await ScheduleAggregator.shared.todaysGames(forceRefresh: true)
   }
 

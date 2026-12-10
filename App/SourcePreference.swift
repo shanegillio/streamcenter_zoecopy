@@ -7,7 +7,7 @@ import Foundation
 /// Source-agnostic — sourceIDs are recorded from observation, never
 /// hardcoded.
 @MainActor
-final class SourcePreference: ObservableObject {
+final class SourcePreference {
   static let shared = SourcePreference()
 
   /// Maps SportLeague.rawValue → sourceID. Most-recent-write wins; we

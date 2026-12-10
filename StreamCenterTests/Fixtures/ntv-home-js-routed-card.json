@@ -1,0 +1,11 @@
+{
+  "away": "Las Vegas Aces",
+  "expectedNextHop": "https://ntv.cx/watch/kobra/indiana-fever-vs-las-vegas-aces-2610972",
+  "home": "Indiana Fever",
+  "html": "<html><body>\n<div class=\"match-card\" onclick=\"window.location.href='/watch/kobra/phoenix-mercury-vs-seattle-storm-2610970'\">Phoenix Mercury vs Seattle Storm</div>\n<div class=\"match-card\" onclick=\"window.location.href='/watch/kobra/indiana-fever-vs-las-vegas-aces-2610972'\">Indiana Fever vs Las Vegas Aces</div>\n<a href=\"https://playonrain.com/?ref=ntv\"><div class=\"match-card\">Bonus 200%</div></a>\n</body></html>",
+  "league": "wnba",
+  "name": "ntv-home-js-routed-card",
+  "notes": "Synthetic: reconstructed from a 2026-09-29 traversal log, not a verbatim recording. ntv.cx cards have no <a href>; the game URL lives only in the onclick handler.",
+  "recordedAt": "2026-09-29T00:00:00Z",
+  "url": "https://ntv.cx/"
+}

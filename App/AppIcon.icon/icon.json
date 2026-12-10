@@ -1,0 +1,56 @@
+{
+  "fill" : {
+    "linear-gradient" : [
+      "display-p3:1.00000,0.97370,0.99581,1.00000",
+      "display-p3:0.71475,0.71641,0.68754,1.00000"
+    ]
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill" : {
+            "solid" : "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+          },
+          "image-name" : "SC-centered.png",
+          "name" : "SC-centered",
+          "position" : {
+            "scale" : 0.6,
+            "translation-in-points" : [
+              0.3999999999998636,
+              0
+            ]
+          }
+        },
+        {
+          "fill" : {
+            "solid" : "display-p3:1.00000,0.08657,0.00000,1.00000"
+          },
+          "image-name" : "noun_Television_7811887_@700.png",
+          "name" : "noun_Television_7811887_@700",
+          "position" : {
+            "scale" : 1.7,
+            "translation-in-points" : [
+              -0.849999999999909,
+              8
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

@@ -1,76 +1,71 @@
 import Foundation
 
-/// v2.30: multi-source canonical listing orchestrator.
-///
-/// ESPN remains the primary `ListingProducer` for the leagues it covers
-/// well; complementary producers fill gaps (cricket + IIHF via
-/// `TheSportsDBProducer`). All producers run in parallel; their Games
-/// are merged with ESPN winning on Game.id collision. The pipeline
-/// downstream (`CustomStreamSource.reconcileWithESPN`, `HomeView`
-/// matchesTeamPair) treats every canonical Game identically regardless
-/// of which producer emitted it.
-///
-/// Source-agnostic w.r.t. stream-source plumbing: producers are about
-/// canonical metadata (what games exist today), not about scraping.
-protocol ListingProducer: Sendable {
-  /// SportLeagues this producer can supply Games for. Used for
-  /// quick-check "do we already have a producer covering this league?"
-  var coveredLeagues: Set<SportLeague> { get }
-
-  /// Returns Games for today + tomorrow. Each producer manages its own
-  /// caching / TTL internally; this call may return cached results unless
-  /// `forceRefresh` is set (e.g. pull-to-refresh), which bypasses the cache.
-  func todaysGames(forceRefresh: Bool) async -> [Game]
-}
-
-/// Wraps the existing `ESPNScheduleService` as a `ListingProducer`. Kept
-/// in this file so the protocol + its primary impl wrappers live together.
-struct ESPNListingProducer: ListingProducer {
-  var coveredLeagues: Set<SportLeague> {
-    [.nba, .wnba, .ncaab, .nfl, .ncaaf, .mlb, .nhl, .mls,
-     .premierLeague, .laLiga, .serieA, .bundesliga, .ligue1,
-     .eredivisie, .ligaMx, .championsLeague, .europaLeague,
-     .worldCup, .clubWorldCup, .euros, .copaAmerica, .nationsLeague,
-     .f1, .nascar, .ufc, .mma]
-  }
-
-  func todaysGames(forceRefresh: Bool) async -> [Game] {
-    await ESPNScheduleService.shared.todaysGames(forceRefresh: forceRefresh)
-  }
-}
-
-actor ScheduleAggregator {
+/// Canonical game listing for every supported league, built entirely from
+/// ESPN's scoreboard API (`ESPNScoreboardService`, which owns the per-league
+/// cache and the keep-last-good-result fallback). Stream sources only attach
+/// `streamURLs` to these games downstream — they never replace team names,
+/// times, scores, or league assignments.
+struct ScheduleAggregator: Sendable {
   static let shared = ScheduleAggregator()
 
-  /// Producers run in parallel. Order in this array is only a
-  /// tie-breaker on Game.id collision (first wins). ESPN is first
-  /// because it has the most accurate live/score data.
-  private let producers: [any ListingProducer] = [
-    ESPNListingProducer(),
-    TheSportsDBProducer(),
+  /// Leagues we ask ESPN about. `.soccer` and `.mma` are left out because
+  /// they share ESPN slugs with `.mls` and `.ufc`. If one ESPN event shows up
+  /// under two leagues, the earlier-listed league wins.
+  static let leagues: [SportLeague] = [
+    .nba, .wnba, .ncaab, .nfl, .ncaaf, .mlb, .nhl, .mls,
+    .premierLeague, .laLiga, .serieA, .bundesliga, .ligue1,
+    .eredivisie, .ligaMx, .championsLeague, .europaLeague,
+    .worldCup, .clubWorldCup, .euros, .copaAmerica, .nationsLeague,
+    .f1, .nascar, .ufc,
   ]
 
+  /// Not-yet-finished games across every supported league. `forceRefresh`
+  /// bypasses the per-league cache (pull-to-refresh / Retry).
   func todaysGames(forceRefresh: Bool = false) async -> [Game] {
-    // Run all producers in parallel. Each manages its own cache. Results
-    // are slotted by producer index so merge order is deterministic
-    // regardless of which task finishes first (task-group completion order
-    // is otherwise nondeterministic).
-    var results = [[Game]](repeating: [], count: producers.count)
-    await withTaskGroup(of: (Int, [Game]).self) { group in
-      for (index, producer) in producers.enumerated() {
-        group.addTask { (index, await producer.todaysGames(forceRefresh: forceRefresh)) }
+    // Slot results by league index so the merge order is deterministic
+    // regardless of which fetch finishes first.
+    var results = [[ESPNScoreboardService.ESPNEvent]](repeating: [], count: Self.leagues.count)
+    await withTaskGroup(of: (Int, [ESPNScoreboardService.ESPNEvent]).self) { group in
+      for (index, league) in Self.leagues.enumerated() {
+        group.addTask {
+          (index, await ESPNScoreboardService.shared.events(for: league, forceRefresh: forceRefresh))
+        }
       }
-      for await (index, games) in group { results[index] = games }
+      for await (index, events) in group { results[index] = events }
     }
 
-    // Merge. First producer wins on Game.id collision (ESPN first).
     var seenIDs = Set<String>()
-    var merged: [Game] = []
-    for games in results {
-      for g in games where seenIDs.insert(g.id).inserted {
-        merged.append(g)
+    var games: [Game] = []
+    for (league, events) in zip(Self.leagues, results) {
+      for event in events where !event.isCompleted {
+        let game = Self.makeGame(from: event, league: league)
+        if seenIDs.insert(game.id).inserted { games.append(game) }
       }
+      // Built from all of the day's events, finished ones included: RedZone
+      // stays on between the 1 PM and 4 PM windows.
+      games += WhipAround.games(for: league, events: events)
     }
-    return merged
+    return games
+  }
+
+  /// `pageURL` defaults to the ESPN game page; `streamURLs` stays empty until
+  /// HomeView attaches source matches.
+  private static func makeGame(from event: ESPNScoreboardService.ESPNEvent, league: SportLeague) -> Game {
+    let espnURL = URL(string: "https://www.espn.com/\(league.rawValue)/game/_/gameId/\(event.id)")
+                  ?? URL(string: "https://www.espn.com")!
+    return Game(
+      id: "espn|\(event.id)",
+      homeTeam: event.homeTeam,
+      awayTeam: event.awayTeam,
+      scheduledTime: event.scheduledDate,
+      isLive: event.isLive,
+      liveStatus: event.liveStatus,
+      isEvent: event.isEvent,
+      pageURL: espnURL,
+      league: league,
+      broadcasters: event.broadcasters,
+      homeLogo: event.homeLogo,
+      awayLogo: event.awayLogo
+    )
   }
 }

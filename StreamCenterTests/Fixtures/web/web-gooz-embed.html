@@ -1,0 +1,31 @@
+<!-- Excerpt of https://gooz.aapmains.net/new-stream-embed/60599 (embed of the mybuffstreams Chelsea-Leeds page), captured 2026-11-21. Player boilerplate trimmed. -->
+<html><body><div id="main"></div><script>
+            const ua = navigator.userAgent;
+            const container = document.getElementById('main');
+            const isSafari = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(ua);
+            const isIOS = /iPhone|iPad|iPod/i.test(ua);
+            const isMacSafari = /Macintosh/i.test(ua) && isSafari;
+
+            if (isIOS || isMacSafari) {
+                                (function () {
+                    // =========================
+                    // Config (Blade -> JS)
+                    // =========================
+                    const IS_MULTI     = false;
+                    const SOURCE       = "https:\/\/chatgpt.hereisman.net\/playlist\/60599\/load-playlist-multi";
+                    const TITLE        = "Chelsea vs Leeds United";
+
+})();}</script><script>
+                function initClapper(){
+                    var playerElement = document.getElementById("player");
+                    var player = new Clappr.Player({
+                        source: window.atob('aHR0cHM6Ly9jaGF0Z3B0LmhlcmVpc21hbi5uZXQvcGxheWxpc3QvNjA1OTkvbG9hZC1wbGF5bGlzdC1tdWx0aQ=='),
+                        plugins: [LevelSelector],
+                                                autoPlay: false,
+                        preload: 'auto',
+                                                mediacontrol: {seekbar: "#0053EF", buttons: "#FAFAFA"},
+                        mimeType: "application/x-mpegURL",
+                        width: '100%',
+                        height: '100%',
+                        disableErrorScreen: false,
+});}</script></body></html>

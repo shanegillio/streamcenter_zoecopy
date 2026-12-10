@@ -1,82 +1,38 @@
 {
   "name": "Out of Credits Apps",
   "subtitle": "Sports streams. No ads. Your way.",
-  "description": "Home of StreamCenter \u2014 a free, open sports streaming app that lets you watch live games from any source you choose. Add your own stream sites, favorite your teams and leagues, and enjoy completely ad-free playback. No subscriptions, no popups, no nonsense.",
-  "iconURL": "https://shanegillio.github.io/altstore-source/images/icon.png",
+  "description": "Home of StreamCenter — a free, open sports streaming app that lets you watch live games from any source you choose. Add your own stream sites, favorite your teams and leagues, and enjoy completely ad-free playback. No subscriptions, no popups, no nonsense.",
+  "iconURL": "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/icon.png",
   "headerURL": "https://shanegillio.github.io/altstore-source/images/header.png",
   "website": "https://shanegillio.github.io/altstore-source",
   "tintColor": "#E03030",
   "featuredApps": [
-    "app.zoestreamcenter"
+    "app.streamcenter"
   ],
   "apps": [
     {
       "name": "StreamCenter",
-      "bundleIdentifier": "app.zoestreamcenter",
+      "bundleIdentifier": "app.streamcenter",
       "developerName": "Out of Credits",
       "subtitle": "Live sports streams, zero ads.",
-      "localizedDescription": "StreamCenter is your all-in-one hub for live sports streaming.\n\nWatch NFL, NBA, MLB, NHL, soccer, MMA, boxing, and more \u2014 pulled straight from the web, with no ads interrupting the action.\n\n\u2022 Add any sports streaming site as a custom source\n\u2022 Browse live and upcoming games across every league\n\u2022 Favorite your teams and leagues for instant access\n\u2022 Ad-free playback powered by a built-in content blocker\n\u2022 Supports m3u8 and DASH streams with native AVPlayer quality\n\u2022 No account required. No subscription. Completely free.",
-      "iconURL": "https://shanegillio.github.io/altstore-source/images/icon.png",
+      "localizedDescription": "StreamCenter is your all-in-one hub for live sports streaming.\n\nWatch NFL, NBA, MLB, NHL, soccer, MMA, boxing, and more — pulled straight from the web, with no ads interrupting the action.\n\n• Add any sports streaming site as a custom source\n• Browse live and upcoming games across every league\n• Favorite your teams and leagues for instant access\n• Ad-free playback powered by a built-in content blocker\n• Supports m3u8 and DASH streams with native AVPlayer quality\n• No account required. No subscription. Completely free.",
+      "iconURL": "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/icon.png",
       "tintColor": "#E03030",
       "screenshots": [
-        "https://shanegillio.github.io/altstore-source/images/screenshot_streams.png",
-        "https://shanegillio.github.io/altstore-source/images/screenshot_leagues.png",
-        "https://shanegillio.github.io/altstore-source/images/screenshot_settings.png"
+        "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/screenshot_home.png",
+        "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/screenshot_landscape.png",
+        "https://raw.githubusercontent.com/shanegillio/streamcenter_zoecopy/main/images/screenshot_settings.png"
       ],
       "versions": [
         {
-          "version": "2.62",
-          "date": "2026-06-29",
-          "size": 2654301,
-          "downloadURL": "https://github.com/shanegillio/streamcenter_zoecopy/releases/download/v2.62/StreamCenter-2.62.ipa",
-          "localizedDescription": "More reliable stream finding and playback on sites that rotate domains and gate their feeds. The in-app browser now plays the stream directly when a site's player needs a real tap (and taps register reliably). Recognizes login/redirect gateways (e.g. connect.php / sso-frame.php / login redirects) so it opens the real game page instead of showing a false \u201cpaywall.\u201d Verifies a stream is actually a live, playable feed before committing \u2014 avoids landing on filler or dead streams. Fixes freezes/unresponsiveness on heavy stream pages.",
-          "buildVersion": "262",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "2.61",
-          "date": "2026-06-27",
-          "size": 1678961,
-          "downloadURL": "https://github.com/shanegillio/streamcenter_zoecopy/releases/download/v2.61/StreamCenter-2.61.ipa",
-          "localizedDescription": "Smarter stream finding across SPA-based sources: the scraper now intercepts JSON API calls the page's own JavaScript makes during load and extracts game entries from those responses directly \u2014 so sources like ppv.to (which serve game data via XHR rather than rendered HTML) are matched without navigating to any game page. Fixed a navigation bug where the walk could follow a link off to a completely different streaming site because team names appeared in the destination URL. Added a smarter fallback for login-walled direct game URLs: the walk backs up to the source root and tries to reach the game via the site's own client-side routing before giving up.",
-          "buildVersion": "261",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "2.60",
-          "date": "2026-06-26",
-          "size": 1666262,
-          "downloadURL": "https://github.com/shanegillio/streamcenter_zoecopy/releases/download/v2.60/StreamCenter-2.60.ipa",
-          "localizedDescription": "Redesigned TV guide: taller channel rows with a logo beside each team name, the LIVE/start time on its own line, and a light-red treatment for live games so the red 'now' line stays visible. Channel column now shows a 'CODE N' label (e.g. MLB 1) with stylized icons. Settings and all the favorites pages get a dark-purple theme with amber icons to match the guide.",
-          "buildVersion": "260",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "2.59",
-          "date": "2026-06-26",
-          "size": 1641160,
-          "downloadURL": "https://github.com/shanegillio/streamcenter_zoecopy/releases/download/v2.59/StreamCenter-2.59.ipa",
-          "localizedDescription": "Landscape widescreen viewer: rotate your phone and the stream takes over the screen in a flat-screen TV frame on a stand, with the channel up/down/prev controls beside it. Guide improvements: the timeline now extends to the last game of the day instead of cutting off at midnight, and game blocks are wide enough to keep team names on one line (long names truncate with an ellipsis). The \"could not load stream\" error is now a compact slate over the TV static.",
-          "buildVersion": "259",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "2.58",
-          "date": "2026-06-26",
-          "size": 0,
-          "downloadURL": "https://github.com/shanegillio/altstore-source/releases/download/v2.58/StreamCenter-2.58.ipa",
-          "localizedDescription": "Fix AirPlay channel-swap glitch: replaceCurrentItem replaces the old AVQueuePlayer+AVPlayerLooper approach that briefly stopped the player (and flashed black on the TV) during every channel switch. Two-phase foundation model scraper now profiles each site's URL pattern and card CSS class once per session, pre-filters links before the model sees them, and handles abbreviation-style team URLs natively.",
-          "buildVersion": "258",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.0",
-          "date": "2026-05-15",
-          "size": 747962,
-          "downloadURL": "https://github.com/shanegillio/altstore-source/releases/download/v1.0/StreamCenter-1.0.ipa",
-          "localizedDescription": "HostFallback silently retries TLD variants when a source hostname fails DNS (content-block / carrier filter / Screen Time). Looser league matching catches /league/nflstreams, /nbaregular66, /mlbwildcard style slugs. Plus prior fixes: CachedAsyncImage, persistent TeamLogoStore, word-boundary team match, UFL\u2192Other, ESPN-aware classification, generic API discovery. No default sources \u2014 add your own.",
+          "version": "0.1",
+          "date": "2026-12-09",
+          "size": 6714151,
+          "downloadURL": "https://github.com/shanegillio/streamcenter_zoecopy/releases/download/v0.1/StreamCenter-0.1.ipa",
+          "localizedDescription": "Initial beta",
           "buildVersion": "1",
-          "minOSVersion": "17.0"
+          "minOSVersion": "17.0",
+          "sha256": "9b8b6318ad60f8c3b58591fd68c9a1bb6950535bd68ceb41af5f133e48b882bc"
         }
       ],
       "appPermissions": {
@@ -85,7 +41,9 @@
           "com.apple.developer.team-identifier",
           "get-task-allow"
         ],
-        "privacy": {}
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Stream Center shares the game you're watching with your AirPlay TV over your Wi-Fi."
+        }
       }
     }
   ],
@@ -93,11 +51,11 @@
     {
       "title": "StreamCenter is here!",
       "identifier": "streamcenter_launch",
-      "caption": "Watch live sports from any source \u2014 completely ad-free.",
+      "caption": "Watch live sports from any source — completely ad-free.",
       "date": "2026-05-14",
       "tintColor": "#E03030",
       "notify": true,
-      "appID": "app.zoestreamcenter"
+      "appID": "app.streamcenter"
     }
   ]
 }

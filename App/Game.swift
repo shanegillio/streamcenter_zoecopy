@@ -1,9 +1,8 @@
 import Foundation
 
-/// One aggregator's stream listing for a particular game. Multiple
-/// aggregators can serve the same game; v2.23's HomeView orchestrator
-/// collects every match into `Game.streamURLs` so on-tap resolution
-/// can try each in turn (parallel try-all is planned for v2.24).
+/// One source's stream listing for a particular game. Multiple sources can
+/// serve the same game; HomeView collects every match into `Game.streamURLs`
+/// so on-tap resolution can try each in turn.
 struct GameStreamCandidate: Equatable, Hashable, Codable {
   /// `AnyStreamSource.id` — the aggregator providing this URL.
   let sourceID: String
@@ -26,24 +25,36 @@ struct Game: Identifiable, Equatable, Hashable {
   let isEvent: Bool
   /// True when the source site indicates this stream requires a paid subscription.
   let isPremium: Bool
-  /// Primary stream URL (legacy field). For ESPN-canonical games that
-  /// matched at least one aggregator, this is `streamURLs.first?.pageURL`.
-  /// For aggregator-only gap-fill games, this is the aggregator's URL.
-  /// Kept for compatibility with `PlayerView`'s existing constructor.
-  let pageURL: URL
-  /// v2.23: every aggregator that produced a matching listing for this
-  /// game gets an entry here. Empty for ESPN-canonical games where no
-  /// enabled aggregator surfaced a listing — on-tap resolution would
-  /// have to fall back to LLM-driven search (planned for v2.24).
-  let streamURLs: [GameStreamCandidate]
+  /// Primary stream URL. For ESPN-canonical games that matched at least one
+  /// source, this is `streamURLs.first?.pageURL`; otherwise the ESPN game page.
+  var pageURL: URL
+  /// Every enabled source that produced a matching listing for this game.
+  /// Empty when no source surfaced one.
+  var streamURLs: [GameStreamCandidate]
   let league: SportLeague
+  /// TV/stream outlets carrying the game, as ESPN names them ("NESN", "MNMT",
+  /// "DAZN (YES)"). Empty for non-ESPN sources.
+  let broadcasters: [String]
+  /// The teams' logos as ESPN lists them with the game — matched by ESPN's
+  /// team id, so a college team never gets a same-mascot pro logo. nil for
+  /// solo events and non-ESPN games.
+  let homeLogo: URL?
+  let awayLogo: URL?
+  /// When it's expected to end, if known better than the league's typical
+  /// length (a whip-around channel runs until its last covered game ends).
+  let scheduledEnd: Date?
+  /// Set for a whip-around channel (NFL RedZone …) instead of one game.
+  let whipAround: WhipAround?
 
   init(id: String, homeTeam: String, awayTeam: String, scheduledTime: Date?,
        timeIsKnown: Bool = true,
        isLive: Bool, liveStatus: String?, isEvent: Bool = false, isPremium: Bool = false,
        pageURL: URL,
        streamURLs: [GameStreamCandidate] = [],
-       league: SportLeague) {
+       league: SportLeague,
+       broadcasters: [String] = [],
+       homeLogo: URL? = nil, awayLogo: URL? = nil,
+       scheduledEnd: Date? = nil, whipAround: WhipAround? = nil) {
     self.id = id
     self.homeTeam = homeTeam
     self.awayTeam = awayTeam
@@ -56,6 +67,11 @@ struct Game: Identifiable, Equatable, Hashable {
     self.pageURL = pageURL
     self.streamURLs = streamURLs
     self.league = league
+    self.broadcasters = broadcasters
+    self.homeLogo = homeLogo
+    self.awayLogo = awayLogo
+    self.scheduledEnd = scheduledEnd
+    self.whipAround = whipAround
   }
 
   var title: String { isEvent || awayTeam.isEmpty ? homeTeam : "\(homeTeam) vs \(awayTeam)" }
@@ -72,21 +88,6 @@ struct Game: Identifiable, Equatable, Hashable {
     guard start <= now else { return false }
     let dur = TimeInterval(league.typicalDurationMinutes * 60)
     return now < start.addingTimeInterval(dur)
-  }
-
-  // Day label: nil for today, "Tomorrow", or short weekday name for further out.
-  var displayDay: String? {
-    guard !isLive, let time = scheduledTime else { return nil }
-    let etTZ = TimeZone(identifier: "America/New_York")!
-    var etCal = Calendar(identifier: .gregorian)
-    etCal.timeZone = etTZ
-    if etCal.isDateInToday(time) { return nil }
-    if etCal.isDateInTomorrow(time) { return "Tomorrow" }
-    let fmt = DateFormatter()
-    fmt.locale = Locale(identifier: "en_US_POSIX")
-    fmt.timeZone = etTZ
-    fmt.dateFormat = "EEE, MMM d"
-    return fmt.string(from: time)
   }
 
   // Clock time only, e.g. "7:00 PM ET". Shows "LIVE", a final-score line for
@@ -112,15 +113,22 @@ struct Game: Identifiable, Equatable, Hashable {
       return "Final"
     }
     guard let time = scheduledTime, timeIsKnown else { return "Upcoming" }
+    return Self.clockFormatter.string(from: time)
+  }
+
+  private static let clockFormatter: DateFormatter = {
     let fmt = DateFormatter()
     fmt.locale = Locale(identifier: "en_US_POSIX")
     fmt.timeZone = TimeZone(identifier: "America/New_York")!
     fmt.amSymbol = "AM"
     fmt.pmSymbol = "PM"
     fmt.dateFormat = "h:mm a 'ET'"
-    return fmt.string(from: time)
-  }
+    return fmt
+  }()
+}
 
-  static func == (lhs: Game, rhs: Game) -> Bool { lhs.id == rhs.id }
-  func hash(into hasher: inout Hasher) { hasher.combine(id) }
+extension Notification.Name {
+  /// Posted (object: the game's id) when a game the guide still listed turns
+  /// out to have ended; the guide refreshes so it drops off.
+  static let gameEnded = Notification.Name("StreamCenter.gameEnded")
 }

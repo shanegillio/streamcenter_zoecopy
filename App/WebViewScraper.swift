@@ -8,7 +8,6 @@ struct ScrapedLink {
   /// Text scraped from a nearby status/score/badge element in the DOM (e.g. "Bottom 6th", "3-1")
   let status: String
   /// CSS class string of the nearest ancestor container element (up to 120 chars).
-  /// Lets the model distinguish game-card links from navigation without seeing the full DOM.
   let containerClass: String
 }
 
@@ -30,21 +29,23 @@ struct ScrapeDiagnostic {
   let linkCount: Int
   let reason: ScrapeFinishReason
   let errorMessage: String?
-  /// Document title at extraction time. Used by `fetchAvailableLeagues` to
-  /// detect parking / Cloudflare / sinkhole pages and bail fast.
+  /// Document title at extraction time — shows parking / Cloudflare /
+  /// sinkhole pages in Source Diagnostics.
   let pageTitle: String?
-  /// `<meta name="description">` at extraction time. Feeds the LLM classifier
-  /// and the league-hint parser.
+  /// `<meta name="description">` at extraction time (Source Diagnostics).
   let metaDescription: String?
   /// Final URL after redirects settle. Different host than the original
   /// indicates a redirect (MPAA takedown, mirror, …).
   let finalURL: URL?
   /// URLs the page's own JS fetched via `fetch()` / `XMLHttpRequest` during
   /// the scrape, captured by a JS shim injected at document-start. For
-  /// aggregator sites (bintv.net, similar) the games live in these JSON
-  /// endpoints — `APIDiscovery` consumes them directly with its shape
-  /// parsers, bypassing the WebView's slow render path.
+  /// aggregator sites (ppv.to, bintv.net) the games live in these JSON
+  /// endpoints; `CustomStreamSource` fetches and parses them.
   let observedAPIUrls: [URL]
+  /// `NSURLErrorDomain` code of a failed navigation. Lets callers tell a dead
+  /// host (DNS failure) from other failures without parsing the localized
+  /// `errorMessage`.
+  var urlErrorCode: Int? = nil
 }
 
 /// Loads a URL in a WKWebView attached to an off-screen UIWindow, then
@@ -83,24 +84,17 @@ final class WebViewScraper: NSObject {
   /// First non-empty title observed across the page's lifecycle (captured at
   /// `didCommit` and `didFinish`). Preserves a parking title like
   /// "Redirecting..." that page JS clears 2 s later by rewriting the DOM —
-  /// the title becomes the parked classifier's primary signal.
+  /// the title is the clearest sign of a parked domain.
   private var earliestObservedTitle: String?
   /// Proxy installed on `WKUserContentController` to receive `sc_result`
   /// and `sc_xhr` messages from the injected script without retaining `self`.
   private var messageProxy: ScraperMessageHandlerProxy?
-  /// URLs observed via the injected `fetch`/`XHR` wrappers during this scrape.
-  /// Forwarded to the upstream classifier on `finish()` so it can decode
-  /// JSON aggregator endpoints directly via `APIDiscovery`'s shape parsers.
+  /// URLs observed via the injected `fetch`/`XHR` wrappers during this scrape,
+  /// reported in the diagnostic so JSON aggregator endpoints can be decoded.
   private var observedAPIUrls: [URL] = []
   private var observedAPIUrlSet: Set<String> = []
 
   // MARK: - Public API
-
-  /// Convenience: returns just the links. Callers that need diagnostics should
-  /// use `scrapeWithDiagnostic` directly.
-  func scrape(url: URL, timeout: TimeInterval = 30) async -> [ScrapedLink] {
-    await scrapeWithDiagnostic(url: url, timeout: timeout).links
-  }
 
   func scrapeWithDiagnostic(url: URL, timeout: TimeInterval = 30) async -> (links: [ScrapedLink], diagnostic: ScrapeDiagnostic) {
     // Resolve the compiled ad-block rule list before entering the continuation
@@ -172,11 +166,13 @@ final class WebViewScraper: NSObject {
 
   /// Called by `ScraperMessageHandlerProxy` when the injected fetch/XHR
   /// shim observes a network request from the page's JS. Filters obvious
-  /// noise (images, fonts, analytics) and accumulates the URL for the
-  /// upstream classifier to query via `APIDiscovery`.
+  /// noise (images, fonts, analytics) and accumulates the URL for
+  /// `CustomStreamSource` to fetch as a possible JSON game feed.
   fileprivate func handleObservedURL(_ urlString: String) {
     guard !hasResumed else { return }
-    guard let url = URL(string: urlString),
+    // SPAs usually fetch relative paths ("/api/streams"); resolve them
+    // against the page or they'd be dropped for lacking a scheme.
+    guard let url = URL(string: urlString, relativeTo: webView?.url)?.absoluteURL,
           let scheme = url.scheme?.lowercased(),
           scheme == "http" || scheme == "https",
           let host = url.host?.lowercased() else { return }
@@ -246,8 +242,8 @@ final class WebViewScraper: NSObject {
   /// and `.url` (no JS eval — that would queue behind ongoing navigations and
   /// never run on a perpetually-redirecting page). Critical for sites like
   /// crackstreams.net (ParkLogic) that re-navigate continuously — `wv.title`
-  /// is still "Redirecting..." from the first commit, which is what the
-  /// upstream classifier needs.
+  /// is still "Redirecting..." from the first commit, which is what
+  /// Source Diagnostics shows.
   @MainActor
   private func forceExtractOnTimeout() async {
     guard !hasResumed else { return }
@@ -267,7 +263,8 @@ final class WebViewScraper: NSObject {
     metaDescription: String? = nil,
     finalURL: URL? = nil,
     reason: ScrapeFinishReason,
-    errorMessage: String?
+    errorMessage: String?,
+    urlErrorCode: Int? = nil
   ) {
     guard !hasResumed else { return }
     hasResumed = true
@@ -290,7 +287,8 @@ final class WebViewScraper: NSObject {
       pageTitle: (resolvedTitle?.isEmpty == true) ? nil : resolvedTitle,
       metaDescription: (metaDescription?.isEmpty == true) ? nil : metaDescription,
       finalURL: finalURL,
-      observedAPIUrls: observedAPIUrls
+      observedAPIUrls: observedAPIUrls,
+      urlErrorCode: urlErrorCode
     )
     continuation?.resume(returning: (links, diag))
     continuation = nil
@@ -339,8 +337,8 @@ final class WebViewScraper: NSObject {
       // ---------------------------------------------------------------
       // Network observation shim — wraps fetch / XHR so we can capture
       // the JSON endpoints aggregator sites (bintv.net etc.) fetch from.
-      // Captured URLs are posted to native via sc_xhr; native attempts to
-      // decode each one with the existing APIDiscovery shape parsers.
+      // Captured URLs are posted to native via sc_xhr; CustomStreamSource
+      // fetches them and extracts game-like JSON entries.
       // ---------------------------------------------------------------
       try {
         var __post = function (u) {
@@ -408,7 +406,7 @@ final class WebViewScraper: NSObject {
       }
 
       // Walk up from el to find the nearest element with a non-empty className.
-      // Returns up to 120 chars, helping the model distinguish game cards from nav.
+      // Returns up to 120 chars.
       function findContainerClass(el) {
         if (!el) return '';
         var p = el;
@@ -900,7 +898,8 @@ extension WebViewScraper: WKNavigationDelegate {
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-    finish(with: [], reason: .navError, errorMessage: error.localizedDescription)
+    finish(with: [], reason: .navError, errorMessage: error.localizedDescription,
+           urlErrorCode: Self.urlErrorCode(error))
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -908,7 +907,13 @@ extension WebViewScraper: WKNavigationDelegate {
     // Cloudflare and similar may cancel the initial navigation as part of a
     // redirect chain; ignore. Same for our own `decidePolicyFor` cancels.
     if nsErr.code == NSURLErrorCancelled { return }
-    finish(with: [], reason: .provisionalError, errorMessage: error.localizedDescription)
+    finish(with: [], reason: .provisionalError, errorMessage: error.localizedDescription,
+           urlErrorCode: Self.urlErrorCode(error))
+  }
+
+  private static func urlErrorCode(_ error: Error) -> Int? {
+    let nsErr = error as NSError
+    return nsErr.domain == NSURLErrorDomain ? nsErr.code : nil
   }
 
   /// If the scrape URL has a hash fragment, look for the matching tab element

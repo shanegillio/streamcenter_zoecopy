@@ -3,7 +3,7 @@
 #   1. Bumps Info.plist (CFBundleShortVersionString + CFBundleVersion)
 #   2. Builds for iOS device with code signing disabled
 #   3. Packages the .app into a Payload/ zip → IPA
-#   4. Creates a GitHub release on shanegillio/altstore-source with the IPA
+#   4. Creates a GitHub release on shanegillio/streamcenter_zoecopy with the IPA
 #   5. Patches source.json to prepend the new version entry
 #
 # Usage:
@@ -48,7 +48,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INFO_PLIST="$ROOT/App/Info.plist"
 [[ -f "$INFO_PLIST" ]] || { echo "error: $INFO_PLIST not found" >&2; exit 1; }
 
-REPO="shanegillio/altstore-source"
+REPO="shanegillio/streamcenter_zoecopy"
 BUILD_DIR="/tmp/streamcenter-v${VERSION}-device"
 PKG_DIR="/tmp/streamcenter-v${VERSION}-pkg"
 IPA_NAME="StreamCenter-${VERSION}.ipa"
@@ -73,6 +73,7 @@ $PLISTBUDDY -c "Set :CFBundleVersion ${BUILD_NUM}" "$INFO_PLIST"
 echo "==> Building (this is the long step)…"
 rm -rf "$BUILD_DIR"
 xcodebuild \
+  -project "$ROOT/Stream Center.xcodeproj" \
   -scheme StreamCenter \
   -destination 'generic/platform=iOS' \
   -derivedDataPath "$BUILD_DIR" \

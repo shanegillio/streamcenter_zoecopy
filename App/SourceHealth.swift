@@ -9,7 +9,7 @@ import Foundation
 /// PlayerView trying to extract a stream from that source. "Success" =
 /// AVPlayer received a playable URL before all attempts were exhausted.
 @MainActor
-final class SourceHealth: ObservableObject {
+final class SourceHealth {
   static let shared = SourceHealth()
 
   /// Rolling window for the success-rate computation. Long enough to
@@ -28,24 +28,21 @@ final class SourceHealth: ObservableObject {
     let sourceID: String
     let kind: Kind
     let at: Date
-    let durationMs: Int?
   }
 
-  @Published private(set) var stats: [String: Stats] = [:]
-  private var events: [Event] = []
-
-  /// Public read-only stats per source, computed from the event log.
-  struct Stats: Equatable {
-    let attempts: Int
-    let successes: Int
-    let lastAttemptAt: Date?
-    let lastSuccessAt: Date?
+  private struct Stats {
+    var attempts = 0
+    var successes = 0
+    var lastAttemptAt: Date?
     /// 0...1. nil when attempts == 0.
     var successRate: Double? {
       guard attempts > 0 else { return nil }
       return Double(successes) / Double(attempts)
     }
   }
+
+  private var stats: [String: Stats] = [:]
+  private var events: [Event] = []
 
   private init() {
     load()
@@ -55,11 +52,11 @@ final class SourceHealth: ObservableObject {
   // MARK: Recording
 
   func recordAttempt(sourceID: String) {
-    appendEvent(Event(sourceID: sourceID, kind: .attempt, at: Date(), durationMs: nil))
+    appendEvent(Event(sourceID: sourceID, kind: .attempt, at: Date()))
   }
 
-  func recordSuccess(sourceID: String, durationMs: Int? = nil) {
-    appendEvent(Event(sourceID: sourceID, kind: .success, at: Date(), durationMs: durationMs))
+  func recordSuccess(sourceID: String) {
+    appendEvent(Event(sourceID: sourceID, kind: .success, at: Date()))
   }
 
   // MARK: Queries
@@ -103,26 +100,18 @@ final class SourceHealth: ObservableObject {
   }
 
   private func recomputeStats() {
-    var byID: [String: (attempts: Int, successes: Int,
-                        lastAttempt: Date?, lastSuccess: Date?)] = [:]
+    var byID: [String: Stats] = [:]
     for e in events {
-      var entry = byID[e.sourceID] ?? (0, 0, nil, nil)
       switch e.kind {
       case .attempt:
-        entry.attempts += 1
-        if (entry.lastAttempt ?? .distantPast) < e.at { entry.lastAttempt = e.at }
+        byID[e.sourceID, default: Stats()].attempts += 1
+        let last = byID[e.sourceID]?.lastAttemptAt ?? .distantPast
+        if last < e.at { byID[e.sourceID]?.lastAttemptAt = e.at }
       case .success:
-        entry.successes += 1
-        if (entry.lastSuccess ?? .distantPast) < e.at { entry.lastSuccess = e.at }
+        byID[e.sourceID, default: Stats()].successes += 1
       }
-      byID[e.sourceID] = entry
     }
-    stats = byID.mapValues {
-      Stats(attempts: $0.attempts,
-            successes: $0.successes,
-            lastAttemptAt: $0.lastAttempt,
-            lastSuccessAt: $0.lastSuccess)
-    }
+    stats = byID
   }
 
   // MARK: Persistence

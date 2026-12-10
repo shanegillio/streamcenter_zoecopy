@@ -28,6 +28,12 @@ final class PlaybackEngine {
   /// other id are stale and ignored.
   private(set) var activeID: String?
 
+  /// True while AVKit's full-screen player is presented. That presentation is
+  /// a full-screen modal, so SwiftUI tears the embedded PlayerView's hierarchy
+  /// out (firing onDisappear) and re-adds it on exit (re-running .task); the
+  /// player must keep playing through both. Set by VideoPlayerView.
+  var isFullScreenPresented = false
+
   /// Observer token for filler end-of-clip looping.
   private var fillerObserver: Any?
   /// Set when a filler was requested before the clip finished generating; we
@@ -35,8 +41,11 @@ final class PlaybackEngine {
   private var pendingFillerID: String?
 
   private init() {
-    // Send video — not just audio — to AirPlay / HDMI, and keep using AirPlay
-    // video even while an external screen is connected.
+    // Send video — not just audio — to AirPlay / HDMI, and do the same when
+    // the screen is mirrored: the TV plays the game full screen while the
+    // phone shows the controls, whichever way AirPlay was started. The TV
+    // fetches the stream itself; AirPlayController shares the stream proxy
+    // on the Wi-Fi for streams that need headers.
     player.allowsExternalPlayback = true
     player.usesExternalPlaybackWhileExternalScreenIsActive = true
 

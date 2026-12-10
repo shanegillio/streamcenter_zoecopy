@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// Selectable colors for the landscape TV frame (bezel + stand), chosen in
-/// Settings → Personalization → TV personalization. Persisted by raw value.
+/// Selectable colors for the landscape mini TV (bezel + stand), chosen in
+/// Settings → Display → TV color. Persisted by raw value.
 enum TVFrameStyle: String, CaseIterable, Identifiable {
   case bubblegum, graphite, midnight, silver, gold, crimson, teal, royal
 
   /// UserDefaults / @AppStorage key for the user's choice.
   static let storageKey = "tvFrameStyle"
+  /// Settings → Display → Mini TV: landscape shows the game on a miniature
+  /// TV set (on) or fills the screen with it (off).
+  static let miniTVKey = "miniTV"
   /// The default frame when the user hasn't picked one.
   static let defaultStyle = TVFrameStyle.bubblegum
 
@@ -53,33 +56,89 @@ struct TVStageView: View {
   /// stream plays large with just the channel controls alongside.
   var isLandscape: Bool = false
 
-  private let airplay = AirPlayController.shared
-
-  /// The user's chosen TV frame color (Settings → Personalization).
+  /// The user's chosen TV frame color (Settings → Display).
   @AppStorage(TVFrameStyle.storageKey) private var tvFrameStyleRaw = TVFrameStyle.defaultStyle.rawValue
+  @AppStorage(TVFrameStyle.miniTVKey) private var miniTV = true
+  /// Landscape with Mini TV on: the game on a TV set with channel controls.
+  private var showsTVSet: Bool { isLandscape && miniTV }
+  /// Landscape with Mini TV off: the game alone, edge to edge.
+  private var fillsScreen: Bool { isLandscape && !miniTV }
+  private var cornerRadius: CGFloat { fillsScreen ? 0 : 14 }
   private var bezelColor: Color {
     (TVFrameStyle(rawValue: tvFrameStyleRaw) ?? .defaultStyle).color
   }
 
+  // Landscape TV-set geometry.
+  private let bezel: CGFloat = 12
+  private let neckH: CGFloat = 14
+  private let baseH: CGFloat = 8
+  private let controlsW: CGFloat = 52
+  private let edgePad: CGFloat = 12
+
+  /// ONE view tree for both orientations — only frames, padding and the bezel
+  /// change with `isLandscape`. Branching into separate portrait/landscape
+  /// trees gave the embedded `PlayerView` a new identity on rotation, and
+  /// AVKit's full-screen button rotates to landscape: the old PlayerView
+  /// disappeared (stopping the shared player → black full-screen video) and a
+  /// new one restarted the stream search from scratch.
   var body: some View {
-    if isLandscape {
-      landscapeStage
-    } else {
-      // Portrait: the stream spans the full guide width with the channel
-      // controls overlaid on its trailing edge (liquid glass), rather than
-      // sitting in a column beside it.
-      ZStack(alignment: .trailing) {
-        portraitTVBox
+    GeometryReader { geo in
+      let size = landscapeScreenSize(in: geo.size)
+      ZStack {
+        // Landscape: a flat-screen TV (thin bezel) on a neck-and-base stand,
+        // sized from the available geometry and centered. The stand hangs
+        // beneath as an overlay so it doesn't shift the set off-center.
+        // Portrait: the stream spans the full width at a fixed height.
+        screen
+          .frame(width: isLandscape ? size.width : nil,
+                 height: isLandscape ? size.height : nil)
+          .padding(isLandscape ? bezel : 0)
+          .background(
+            RoundedRectangle(cornerRadius: 18).fill(isLandscape ? bezelColor : .clear)
+          )
+          .overlay(alignment: .bottom) {
+            if isLandscape { stand(screenWidth: size.width) }
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        // Channel controls on the trailing edge, vertically centered — beside
+        // the set in landscape, overlaid on the stream (liquid glass) in portrait.
         controls
-          .padding(.trailing, 10)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+          .padding(.trailing, isLandscape ? edgePad : 10)
       }
-      .padding(.horizontal, 16)
-      .animation(.smooth, value: airplay.isExternalActive)
     }
+    .frame(height: isLandscape ? nil : 200)
+    .padding(.horizontal, isLandscape ? 0 : 16)
   }
 
-  /// The video surface: black backing + the player (or idle test pattern),
-  /// plus the AirPlay "broadcasting" cover. Shared by both orientations.
+  /// Largest 16:9 screen that fits, reserving symmetric room on both sides for
+  /// the controls (so the centered set never collides with them) and top/bottom
+  /// for the stand (so the set stays centered while the stand fits beneath).
+  private func landscapeScreenSize(in size: CGSize) -> CGSize {
+    let standTotal = neckH + baseH
+    let availW = size.width - (controlsW + edgePad) * 2
+    let availH = size.height - edgePad * 2 - standTotal * 2
+    let maxScreenW = availW - bezel * 2
+    let maxScreenH = availH - bezel * 2
+    let screenH = max(0, min(maxScreenH, maxScreenW * 9.0 / 16.0))
+    return CGSize(width: screenH * 16.0 / 9.0, height: screenH)
+  }
+
+  private func stand(screenWidth: CGFloat) -> some View {
+    VStack(spacing: 0) {
+      Rectangle()
+        .fill(bezelColor)
+        .frame(width: 18, height: neckH)
+      RoundedRectangle(cornerRadius: 3)
+        .fill(bezelColor)
+        .frame(width: screenWidth * 0.42, height: baseH)
+    }
+    .offset(y: neckH + baseH)
+  }
+
+  /// The video surface: black backing + the player (or idle test pattern).
+  /// Shared by both orientations.
   private var screen: some View {
     ZStack {
       RoundedRectangle(cornerRadius: 14)
@@ -90,107 +149,17 @@ struct TVStageView: View {
         // that way reuses this same AVPlayer instead of spinning up a
         // second player, so there's never a double-video.
         //
-        // The player stays mounted while AirPlaying (so the stream keeps
-        // flowing to the TV) but is covered by the broadcasting panel — the
-        // phone becomes a remote, with the channel controls alongside.
+        // While AirPlaying, the player shows where the game is playing under
+        // its controls — the phone becomes a remote, with the channel
+        // controls alongside.
         PlayerView(game: game, embedded: true)
           .id(game.id)
           .clipShape(RoundedRectangle(cornerRadius: 14))
-        if airplay.isExternalActive {
-          broadcastingPanel(game: game)
-        }
       } else {
         TestPatternView()
           .clipShape(RoundedRectangle(cornerRadius: 14))
       }
     }
-  }
-
-  /// Portrait: a fixed-height TV pinned at the top, filling the width.
-  private var portraitTVBox: some View {
-    screen
-      .frame(height: 200)
-      .frame(maxWidth: .infinity)
-  }
-
-  /// Landscape: a flat-screen TV (thin bezel) on a neck-and-base stand, sized
-  /// from the available geometry so it stays large regardless of what the
-  /// player is showing (stream, loading, or error). Centered on screen with
-  /// the channel controls beside it.
-  private var landscapeStage: some View {
-    GeometryReader { geo in
-      let bezel: CGFloat = 12
-      let neckH: CGFloat = 14
-      let baseH: CGFloat = 8
-      let standTotal = neckH + baseH
-      let controlsW: CGFloat = 52
-      let edgePad: CGFloat = 12
-      // Reserve symmetric room on both sides for the controls (so the
-      // screen-centered set never collides with them) and top/bottom for the
-      // stand (so the set stays centered while the stand still fits beneath).
-      let availW = geo.size.width - (controlsW + edgePad) * 2
-      let availH = geo.size.height - edgePad * 2 - standTotal * 2
-      let maxScreenW = availW - bezel * 2
-      let maxScreenH = availH - bezel * 2
-      let screenH = max(0, min(maxScreenH, maxScreenW * 9.0 / 16.0))
-      let screenW = screenH * 16.0 / 9.0
-
-      ZStack {
-        // The set (screen + thin bezel), centered both vertically and
-        // horizontally. The stand hangs beneath it as an overlay so it doesn't
-        // shift the set off-center.
-        screen
-          .frame(width: screenW, height: screenH)
-          .padding(bezel)
-          .background(
-            RoundedRectangle(cornerRadius: 18).fill(bezelColor)
-          )
-          .overlay(alignment: .bottom) {
-            VStack(spacing: 0) {
-              Rectangle()
-                .fill(bezelColor)
-                .frame(width: 18, height: neckH)
-              RoundedRectangle(cornerRadius: 3)
-                .fill(bezelColor)
-                .frame(width: screenW * 0.42, height: baseH)
-            }
-            .offset(y: standTotal)
-          }
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-        // Channel controls pinned to the right edge, vertically centered.
-        controls
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-          .padding(.trailing, edgePad)
-      }
-      .animation(.smooth, value: airplay.isExternalActive)
-    }
-  }
-
-  /// Shown over the (still-playing) inline player while the game is on an
-  /// external screen. Makes it clear the phone is now a remote.
-  private func broadcastingPanel(game: Game) -> some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 14).fill(Color.black)
-      VStack(spacing: 10) {
-        Image(systemName: "tv.and.mediabox.fill")
-          .font(.system(size: 34, weight: .semibold))
-          .foregroundStyle(.white)
-        VStack(spacing: 3) {
-          Text("Playing on \(airplay.routeName)")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
-          Text(game.title)
-            .font(.caption)
-            .foregroundStyle(.white.opacity(0.65))
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-        }
-        .padding(.horizontal, 16)
-      }
-    }
-    .clipShape(RoundedRectangle(cornerRadius: 14))
-    .transition(.opacity)
   }
 
   private var controls: some View {

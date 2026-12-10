@@ -1,0 +1,11 @@
+{
+  "away": "BYU Cougars",
+  "expectedNextHop": "",
+  "home": "Kansas Jayhawks",
+  "html": "<html><body>\n<nav><a href=\"/\">StreamEast</a> <a href=\"/cfb/\">CFB</a></nav>\n<h1>BYU Cougars vs Kansas Jayhawks</h1>\n<div class=\"stream-player\" data-state=\"live\"><iframe src=\"about:blank\"></iframe></div>\n<div class=\"stream-alt\">\n<a class=\"stream-alt-item\" href=\"/cfb/byu-cougars-vs-kansas-jayhawks/\">Free Server 1</a>\n<a class=\"stream-alt-item\" href=\"/cfb/byu-cougars-vs-kansas-jayhawks/1\">Free Server 2</a>\n<a class=\"stream-alt-item stream-alt-item-pro\" href=\"/cfb/byu-cougars-vs-kansas-jayhawks/2\">HD FOX</a>\n</div>\n</body></html>",
+  "league": "ncaaf",
+  "name": "streameast-free-server-tabs",
+  "notes": "Synthetic, modelled on a 2026-11-21 simulator traversal (thestreameast.online): the walk ping-ponged /<game>/ ⇄ /<game>/1 until nav_loop, before the site's own player started. On a free game page its server tabs are not next hops.",
+  "recordedAt": "2026-11-21T00:00:00Z",
+  "url": "https://www.thestreameast.online/cfb/byu-cougars-vs-kansas-jayhawks/"
+}

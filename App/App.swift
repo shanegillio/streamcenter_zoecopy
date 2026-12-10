@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct AppDefinition: App {
   private let registry  = SourceRegistry.shared
-  private let favorites = FavoritesStore.shared
+  private let leagues = LeaguePreferences.shared
 
   init() {
     // Generous URLCache so league/team logos persist across tab switches & app launches.
@@ -30,13 +30,14 @@ struct AppDefinition: App {
     // Pre-generate the AirPlay color-bars loading clip at launch so it's ready
     // before the first cast — no first-play "generating" hitch.
     Task { @MainActor in ColorBarsVideo.prewarm() }
+    FreezeMonitor.start()
   }
 
   var body: some Scene {
     WindowGroup {
-      ContentView()
+      HomeView()
         .environment(registry)
-        .environment(favorites)
+        .environment(leagues)
     }
   }
 }

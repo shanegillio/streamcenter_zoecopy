@@ -1,0 +1,11 @@
+{
+  "away": "Florida Gators",
+  "expectedNextHop": "https://www.thestreameast.online/cfb/vanderbilt-commodores-vs-florida-gators/",
+  "home": "Vanderbilt Commodores",
+  "html": "<html><body>\n<nav><a href=\"/\">StreamEast</a> <a href=\"/cfb/\">CFB</a></nav>\n<div class=\"tv-channel\"><img src=\"/images/tv-channels/ncaaf-023-vanderbilt-commodores-at-florida-gators-12-pm-et-11-21.png\" alt=\"\"></div>\n<script>var poster = \"/images/tv-channels/ncaaf-023-vanderbilt-commodores-at-florida-gators-12-pm-et-11-21.png\"; var route = \"/cfb/vanderbilt-commodores-vs-florida-gators/\";</script>\n</body></html>",
+  "league": "ncaaf",
+  "name": "streameast-matchup-thumbnail",
+  "notes": "Synthetic, modelled on a 2026-11-21 simulator traversal: the raw-HTML route scan picked a matchup thumbnail .png (→ 404 dead_page) because its filename names both teams. Static assets are never routes; the inline route is.",
+  "recordedAt": "2026-11-21T00:00:00Z",
+  "url": "https://www.thestreameast.online/"
+}

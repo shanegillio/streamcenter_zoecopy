@@ -1,0 +1,11 @@
+{
+  "away": "Chicago White Sox",
+  "expectedNextHop": "",
+  "home": "Houston Astros",
+  "html": "<html><body>\n<a href=\"https://therestgroup.com/click?id=1\">You have a virus!</a>\n<a href=\"https://playonrain.com/?ref=bs\">Bet on MLB</a>\n<a href=\"/nba/lakers-vs-celtics\">Lakers vs Celtics</a>\n<a href=\"https://thestreameast.one/mlb\">MLB Streams</a>\n</body></html>",
+  "league": "mlb",
+  "name": "ads-only-no-game",
+  "notes": "Synthetic: reconstructed from a 2026-09-29 traversal log, not a verbatim recording. No link to the game, only ads and unrelated games: nothing should be followed.",
+  "recordedAt": "2026-09-29T00:00:00Z",
+  "url": "https://buffstreams.plus/"
+}

@@ -5,6 +5,7 @@ protocol StreamSource {
   var id: String { get }
   var name: String { get }
   var baseURL: URL { get }
+  var kind: StreamSourceKind { get }
 
   /// v2.32: the source's only job. For each canonical Game in `games`,
   /// return the per-game page URL on this source whose anchor text or
@@ -13,12 +14,17 @@ protocol StreamSource {
   func matchedGameURLs(amongCanonical games: [Game]) async -> [String: URL]
 }
 
+extension StreamSource {
+  var kind: StreamSourceKind { .website }
+}
+
 /// Type-erased wrapper around any `StreamSource` so the registry can
 /// hold them in a single array regardless of concrete type.
 struct AnyStreamSource: Identifiable, Equatable {
   let id: String
   let name: String
   let baseURL: URL
+  let kind: StreamSourceKind
   let isBuiltIn: Bool
   private let _matchedGameURLs: ([Game]) async -> [String: URL]
 
@@ -26,12 +32,56 @@ struct AnyStreamSource: Identifiable, Equatable {
     id = source.id
     name = source.name
     baseURL = source.baseURL
+    kind = source.kind
     isBuiltIn = builtIn
     _matchedGameURLs = source.matchedGameURLs(amongCanonical:)
   }
 
   func matchedGameURLs(amongCanonical games: [Game]) async -> [String: URL] {
     await _matchedGameURLs(games)
+  }
+
+  /// The add-on client for a `.stremioAddon` source; nil for websites.
+  var stremioAddon: StremioAddonSource? {
+    kind == .stremioAddon ? StremioAddonSource(name: name, baseURL: baseURL) : nil
+  }
+
+  /// Builds the concrete source for a kind. Websites are stored as the site
+  /// root; add-ons keep their full base path (it carries their configuration).
+  static func make(kind: StreamSourceKind, name: String, url: URL) -> AnyStreamSource {
+    switch kind {
+    case .website:
+      return AnyStreamSource(CustomStreamSource(name: name, baseURL: GameURLResolver.rootURL(url)))
+    case .stremioAddon:
+      return AnyStreamSource(StremioAddonSource(name: name, baseURL: url))
+    }
+  }
+
+  /// True for input that can only be a Stremio add-on: a `stremio://` link or
+  /// a URL ending in `manifest.json`. Used to correct the source type when the
+  /// Add Source picker was left on its "Website" default.
+  static func looksLikeStremioAddon(_ urlString: String) -> Bool {
+    let s = urlString.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard !s.isEmpty else { return false }
+    let path = s.split(separator: "?").first.map(String.init) ?? s
+    return s.hasPrefix("stremio://") || path.hasSuffix("/manifest.json") || path == "manifest.json"
+  }
+
+  /// Parses user input into the URL a source of `kind` is stored under.
+  static func normalizedURL(_ urlString: String, kind: StreamSourceKind) -> URL? {
+    switch kind {
+    case .stremioAddon:
+      return StremioAddonSource.normalizedBaseURL(from: urlString)
+    case .website:
+      var cleaned = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !cleaned.hasPrefix("http://") && !cleaned.hasPrefix("https://") {
+        cleaned = "https://" + cleaned
+      }
+      guard let parsed = URL(string: cleaned), parsed.host != nil else { return nil }
+      // Store the site root; the app derives game URLs from there by reading
+      // the site, so a pasted deep link shouldn't pin the source to one game.
+      return GameURLResolver.rootURL(parsed)
+    }
   }
 
   static func == (lhs: AnyStreamSource, rhs: AnyStreamSource) -> Bool {
@@ -79,11 +129,21 @@ final class SourceRegistry {
     if let saved = UserDefaults.standard.array(forKey: Self.customSourcesKey) as? [[String: String]] {
       for entry in saved {
         if let name = entry["name"], let urlStr = entry["url"], let url = URL(string: urlStr) {
-          // A source is always the site root. Normalizing on load self-heals
-          // any entry a prior version persisted as a deep game link (which
-          // would make every fetch start from one stale game page).
-          let root = GameURLResolver.rootURL(url)
-          all.append(AnyStreamSource(CustomStreamSource(name: name, baseURL: root), builtIn: false))
+          // Entries saved before source kinds existed have no "kind" key and
+          // are websites. A website is always the site root — `make` re-roots
+          // it, self-healing any entry a prior version persisted as a deep
+          // game link (which would make every fetch start from one stale page).
+          var kind = entry["kind"].flatMap(StreamSourceKind.init(rawValue:)) ?? .website
+          var sourceURL = url
+          // Self-heal add-ons saved as websites (the Add Source picker
+          // defaulted to Website): the root URL was stored, but the pasted
+          // manifest URL usually survives as the name.
+          if kind == .website, AnyStreamSource.looksLikeStremioAddon(name),
+             let base = StremioAddonSource.normalizedBaseURL(from: name) {
+            kind = .stremioAddon
+            sourceURL = base
+          }
+          all.append(AnyStreamSource.make(kind: kind, name: name, url: sourceURL))
         }
       }
     }
@@ -97,28 +157,6 @@ final class SourceRegistry {
     } else {
       enabledSourceIDs = Set(all.map(\.id))
     }
-  }
-
-  // MARK: - Mirror replacement (called when HostFallback finds a working TLD variant)
-
-  /// Replaces the URL of an existing source. Used when `HostFallback` finds a
-  /// working TLD variant after the user-typed host failed DNS. Source ID
-  /// stays the same so caches keyed by source ID keep working.
-  func replaceSourceURL(originalID: String, newURL: URL) {
-    guard let idx = sources.firstIndex(where: { $0.id == originalID }) else { return }
-    let old = sources[idx]
-    // Persist the site root only. Play-time host-fallback may hand us a deep
-    // game URL that just failed; saving that as the source's base would pin
-    // the whole source to one stale game page. Keep only the working host.
-    let replacement = AnyStreamSource(
-      CustomStreamSource(name: old.name, baseURL: GameURLResolver.rootURL(newURL)),
-      builtIn: old.isBuiltIn
-    )
-    sources[idx] = replacement
-    if selectedSource.id == originalID {
-      selectedSource = replacement
-    }
-    persistCustomSources()
   }
 
   // MARK: - Scrape diagnostics (Settings → Source Diagnostics)
@@ -141,17 +179,11 @@ final class SourceRegistry {
     lastScrapeLinks[sourceID] ?? []
   }
 
-  func addSource(name: String, urlString: String) -> Bool {
-    var cleaned = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !cleaned.hasPrefix("http://") && !cleaned.hasPrefix("https://") {
-      cleaned = "https://" + cleaned
-    }
-    guard let parsed = URL(string: cleaned), parsed.host != nil else { return false }
-    // Store the site root; the app derives game URLs from there by reading
-    // the site, so a pasted deep link shouldn't pin the source to one game.
-    let url = GameURLResolver.rootURL(parsed)
-    guard !sources.contains(where: { $0.baseURL.host == url.host }) else { return false }
-    let source = AnyStreamSource(CustomStreamSource(name: name, baseURL: url), builtIn: false)
+  func addSource(name: String, urlString: String, kind: StreamSourceKind = .website) -> Bool {
+    let kind = AnyStreamSource.looksLikeStremioAddon(urlString) ? .stremioAddon : kind
+    guard let url = AnyStreamSource.normalizedURL(urlString, kind: kind) else { return false }
+    let source = AnyStreamSource.make(kind: kind, name: name, url: url)
+    guard !sources.contains(where: { $0.id == source.id }) else { return false }
     sources.append(source)
     // v2.23: newly-added sources are enabled by default — the v2.23 pool
     // model means "added" and "enabled" should be the same thing until
@@ -167,23 +199,24 @@ final class SourceRegistry {
   /// changing the host changes the id — we migrate the enabled flag and the
   /// current selection onto the new id so nothing silently drops out.
   @discardableResult
-  func updateSource(_ source: AnyStreamSource, name: String, urlString: String) -> Bool {
+  func updateSource(_ source: AnyStreamSource, name: String, urlString: String,
+                    kind: StreamSourceKind? = nil) -> Bool {
     guard let idx = sources.firstIndex(where: { $0.id == source.id }) else { return false }
     let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedName.isEmpty else { return false }
-    var cleaned = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !cleaned.hasPrefix("http://") && !cleaned.hasPrefix("https://") {
-      cleaned = "https://" + cleaned
-    }
-    guard let parsed = URL(string: cleaned), parsed.host != nil else { return false }
-    let url = GameURLResolver.rootURL(parsed)
-    let newID = url.host ?? url.absoluteString
+    let kind = AnyStreamSource.looksLikeStremioAddon(urlString) ? .stremioAddon : (kind ?? source.kind)
+    guard let url = AnyStreamSource.normalizedURL(urlString, kind: kind) else { return false }
+    let replacement = AnyStreamSource.make(kind: kind, name: trimmedName, url: url)
+    let newID = replacement.id
     if newID != source.id, sources.contains(where: { $0.id == newID }) { return false }
-    let replacement = AnyStreamSource(CustomStreamSource(name: trimmedName, baseURL: url), builtIn: false)
     sources[idx] = replacement
-    if source.id != newID, enabledSourceIDs.contains(source.id) {
-      enabledSourceIDs.remove(source.id)
-      enabledSourceIDs.insert(newID)
+    if source.id != newID {
+      if enabledSourceIDs.contains(source.id) {
+        enabledSourceIDs.remove(source.id)
+        enabledSourceIDs.insert(newID)
+      }
+      scrapeDiagnostics[newID] = scrapeDiagnostics.removeValue(forKey: source.id)
+      lastScrapeLinks[newID] = lastScrapeLinks.removeValue(forKey: source.id)
     }
     if selectedSource.id == source.id { selectedSource = replacement }
     persistCustomSources()
@@ -204,7 +237,9 @@ final class SourceRegistry {
   }
 
   private func persistCustomSources() {
-    let custom = sources.filter { !$0.isBuiltIn }.map { ["name": $0.name, "url": $0.baseURL.absoluteString] }
+    let custom = sources.filter { !$0.isBuiltIn }.map {
+      ["name": $0.name, "url": $0.baseURL.absoluteString, "kind": $0.kind.rawValue]
+    }
     UserDefaults.standard.set(custom, forKey: Self.customSourcesKey)
   }
 }

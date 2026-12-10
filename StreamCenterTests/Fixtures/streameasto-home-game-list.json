@@ -1,0 +1,11 @@
+{
+  "away": "Chicago White Sox",
+  "expectedNextHop": "https://streameasto.cx/live/mlb/2026-09-29/houston-astros-vs-chicago-white-sox",
+  "home": "Houston Astros",
+  "html": "<html><body>\n<h2>MLB</h2>\n<a class=\"game\" href=\"/live/mlb/2026-09-29/new-york-yankees-vs-boston-red-sox\">Boston Red Sox @ New York Yankees</a>\n<a class=\"game\" href=\"/live/mlb/2026-09-29/houston-astros-vs-chicago-white-sox\">Chicago White Sox @ Houston Astros</a>\n<a class=\"game\" href=\"/live/mlb/2026-09-29/chicago-cubs-vs-houston-texans-typo\">Chicago Cubs @ Houston</a>\n<a href=\"https://rainbet.com/?r=se\">Casino</a>\n</body></html>",
+  "league": "mlb",
+  "name": "streameasto-home-game-list",
+  "notes": "Synthetic: reconstructed from a 2026-09-29 traversal log, not a verbatim recording. Homepage listing: pick the tapped game's card among several.",
+  "recordedAt": "2026-09-29T00:00:00Z",
+  "url": "https://streameasto.cx/"
+}

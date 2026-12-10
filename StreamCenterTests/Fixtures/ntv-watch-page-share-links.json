@@ -1,0 +1,11 @@
+{
+  "away": "Las Vegas Aces",
+  "expectedNextHop": "",
+  "home": "Indiana Fever",
+  "html": "<html><head><title>Indiana Fever vs Las Vegas Aces - NTV</title></head><body>\n<header><a href=\"/\">NTV</a> <a href=\"/matches/kobra\">KOBRA</a> <a href=\"/matches/delta\">Select Server</a></header>\n<h1>Indiana Fever vs Las Vegas Aces</h1>\n<div class=\"player\"><iframe src=\"https://ntv.cx/embed/kobra/2610972\" allowfullscreen></iframe></div>\n<div class=\"share\">\n <a href=\"https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fntv.cx%2Fwatch%2Fkobra%2Findiana-fever-vs-las-vegas-aces-2610972\">Share</a>\n <a href=\"https://twitter.com/intent/tweet?url=https%3A%2F%2Fntv.cx%2Fwatch%2Fkobra%2Findiana-fever-vs-las-vegas-aces-2610972&text=Indiana%20Fever%20vs%20Las%20Vegas%20Aces\">Tweet</a>\n <a href=\"https://api.whatsapp.com/send?text=Indiana%20Fever%20vs%20Las%20Vegas%20Aces%20https%3A%2F%2Fntv.cx%2Fwatch%2Fkobra%2Findiana-fever-vs-las-vegas-aces-2610972\">WhatsApp</a>\n <a href=\"https://ntv.cx/watch/kobra/indiana-fever-vs-las-vegas-aces-2610972\">Permalink</a>\n</div>\n<a href=\"https://playonrain.com/?ref=ntv\">Bet now</a>\n</body></html>",
+  "league": "wnba",
+  "name": "ntv-watch-page-share-links",
+  "notes": "Synthetic: reconstructed from a 2026-09-29 traversal log, not a verbatim recording. The walk followed the Facebook sharer (its u= param carries the game slug). Nothing here should be followed; the player iframe is handled by the iframe drill, not the link walk.",
+  "recordedAt": "2026-09-29T00:00:00Z",
+  "url": "https://ntv.cx/watch/kobra/indiana-fever-vs-las-vegas-aces-2610972"
+}

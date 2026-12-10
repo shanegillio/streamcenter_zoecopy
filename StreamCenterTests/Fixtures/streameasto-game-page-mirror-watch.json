@@ -1,0 +1,11 @@
+{
+  "away": "Chicago White Sox",
+  "expectedNextHop": "https://streamseaste.cx/live/mlb/2026-09-29/houston-astros-vs-chicago-white-sox",
+  "home": "Houston Astros",
+  "html": "<html><body>\n<nav><a href=\"/\">StreamEast</a> <a href=\"/mlb\">MLB</a> <a href=\"/nba\">NBA</a></nav>\n<h1>Houston Astros vs Chicago White Sox</h1>\n<p>Chicago White Sox @ Houston Astros &middot; 8:10 PM</p>\n<a class=\"btn btn-primary\" href=\"https://streamseaste.cx/live/mlb/2026-09-29/houston-astros-vs-chicago-white-sox\">Watch</a>\n<a href=\"https://www.facebook.com/sharer/sharer.php?u=https://streameasto.cx/live/mlb/2026-09-29/houston-astros-vs-chicago-white-sox\">Share</a>\n</body></html>",
+  "league": "mlb",
+  "name": "streameasto-game-page-mirror-watch",
+  "notes": "Synthetic: reconstructed from a 2026-09-29 traversal log, not a verbatim recording. The Watch button hops to the lookalike mirror domain streamseaste.cx (native side: isMirrorGameHop).",
+  "recordedAt": "2026-09-29T00:00:00Z",
+  "url": "https://streameasto.cx/live/mlb/2026-09-29/houston-astros-vs-chicago-white-sox"
+}

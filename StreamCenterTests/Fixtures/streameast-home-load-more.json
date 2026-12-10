@@ -1,0 +1,11 @@
+{
+  "away": "Syracuse Orange",
+  "expectedNextHop": "",
+  "home": "Boston College Eagles",
+  "html": "<html><body>\n<nav><a href=\"/\">StreamEast</a> <a href=\"/cfb-streams/\">CFB</a> <a href=\"/buy-premium/\">Premium</a></nav>\n<section class=\"m-section\" data-sport=\"cfb\"><h2>CFB</h2><div class=\"m-grid\" id=\"m-grid-sport-17\">\n<a class=\"m-card\" href=\"/cfb/ohio-state-buckeyes-vs-nebraska-cornhuskers/\">Ohio State Buckeyes vs Nebraska Cornhuskers</a>\n<a class=\"m-card\" href=\"/cfb/wisconsin-badgers-vs-purdue-boilermakers/\">Wisconsin Badgers vs Purdue Boilermakers</a>\n</div>\n<button type=\"button\" class=\"m-show-more\" data-endpoint=\"/ajax/ajax_match_cards.php\" data-target=\"m-grid-sport-17\" data-category=\"17\" data-ids=\"50473,50305,50306,50307,50310,50311\" data-search-q=\"[&quot;bridgewater state (ma) vs amherst college cfb bridgewater state (ma) amherst college bridgewater state (ma) amherst college bridgewater\\u2026 amherst college&quot;, &quot;wofford terriers - ole miss rebels cfb wofford terriers ole miss rebels wofford ole miss wofford ole miss&quot;, &quot;colorado buffaloes - cincinnati bearcats cfb colorado buffaloes cincinnati bearcats colorado cincinnati colorado cincinnati&quot;, &quot;syracuse orange - boston college eagles cfb syracuse orange boston college eagles syracuse boston college syracuse boston college&quot;, &quot;east carolina pirates - army black knights cfb east carolina pirates army black knights east carolina army east carolina army&quot;, &quot;memphis tigers - navy midshipmen cfb memphis tigers navy midshipmen memphis navy memphis navy&quot;]\" data-batch=\"30\" aria-label=\"Load more CFB games\"><i class=\"fas fa-chevron-down\" aria-hidden=\"true\"></i><span>Load more 124 games</span></button>\n</section>\n</body></html>",
+  "league": "ncaaf",
+  "name": "streameast-home-load-more",
+  "notes": "Trimmed from the real v2.streameast.ga homepage (2026-11-21). Only the first games per sport are links; Syracuse\u2013BC exists only in the 'Load more' button's data-ids/data-search-q. No link to follow yet \u2014 the walk presses Load more instead.",
+  "recordedAt": "2026-11-21T00:00:00Z",
+  "url": "https://v2.streameast.ga/"
+}

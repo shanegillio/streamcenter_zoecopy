@@ -1,0 +1,11 @@
+{
+  "away": "Seattle Mariners",
+  "expectedNextHop": "https://ppv.to/live/mlb/2026-06-27/sea-cle",
+  "home": "Cleveland Guardians",
+  "html": "<html><body>\n<a href=\"/auth/login\">Log in</a>\n<a href=\"/auth/login?to=/live/mlb/2026-06-27/sea-cle\">Seattle Mariners @ Cleveland Guardians</a>\n<a href=\"/auth/login?to=/live/mlb/2026-06-27/nyy-bos\">New York Yankees @ Boston Red Sox</a>\n</body></html>",
+  "league": "mlb",
+  "name": "ppv-auth-wrapped-game-link",
+  "notes": "Synthetic: reconstructed from a 2026-09-29 traversal log, not a verbatim recording. The game link is wrapped in a login redirect (to=/live/mlb/<date>/sea-cle); follow the INNER game URL, never the login page.",
+  "recordedAt": "2026-09-29T00:00:00Z",
+  "url": "https://ppv.to/"
+}

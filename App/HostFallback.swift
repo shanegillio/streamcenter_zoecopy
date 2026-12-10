@@ -6,9 +6,13 @@ import Foundation
 /// blocked the canonical TLD), this actor silently probes the same
 /// hostname-prefix on a fixed list of other TLDs and returns the first one
 /// that resolves. Streaming-site mirrors are commonly registered across
-/// `.ms`, `.net`, `.app`, `.io`, `.live`, `.cc`, etc. The fallback is
-/// transparent to the user — the working variant just replaces the
-/// originally-typed URL in `SourceRegistry`.
+/// `.ms`, `.net`, `.app`, `.io`, `.live`, `.cc`, etc.
+///
+/// The variant stands in for one load only; the source's saved URL is never
+/// changed. A failure is often passing (a blip, or a network filter blocking
+/// the site) and any answering lookalike passes the probe — saving it once
+/// swapped mybuffstreams.plus/home7 for an unrelated mybuffstreams.app for good.
+/// Every load tries the saved URL first.
 ///
 /// Probes are HEAD requests with a 5 s per-request timeout, run in parallel
 /// via `withTaskGroup` so total wallclock = slowest-successful-probe.
@@ -90,7 +94,7 @@ actor HostFallback {
   /// Extracts the hostname prefix that we'll re-apply across TLDs. For
   /// `crackstreams.ms` we want `crackstreams`. For a multi-label host
   /// like `cdn.example.app` we want `cdn.example`.
-  private static func hostPrefix(of host: String) -> String {
+  static func hostPrefix(of host: String) -> String {
     let parts = host.split(separator: ".")
     guard parts.count >= 2 else { return host }
     return parts.dropLast().joined(separator: ".")

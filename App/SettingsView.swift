@@ -1,11 +1,13 @@
 import SwiftUI
 
-// SettingsView is embedded inside a NavigationStack provided by the Settings tab
-// in HomeView — it must NOT wrap itself in its own NavigationStack.
+// SettingsView is pushed onto HomeView's NavigationStack — it must NOT wrap
+// itself in its own NavigationStack.
 struct SettingsView: View {
-  @Environment(FavoritesStore.self) private var favorites
+  @Environment(LeaguePreferences.self) private var leagues
   @Environment(SourceRegistry.self) private var registry
   @AppStorage("debugScrapingView") private var debugScraping = false
+  @AppStorage(TVFrameStyle.miniTVKey) private var miniTV = true
+  @AppStorage(TVFrameStyle.storageKey) private var tvColorRaw = TVFrameStyle.defaultStyle.rawValue
 
   var body: some View {
     List {
@@ -21,7 +23,7 @@ struct SettingsView: View {
 
       // MARK: Sources
       Section {
-        chevronLink(destination: SourceListView()) {
+        purpleNavLink(destination: SourceListView()) {
           HStack(spacing: 12) {
             settingsIcon(systemName: "antenna.radiowaves.left.and.right")
             Text("Sources")
@@ -38,56 +40,53 @@ struct SettingsView: View {
         sectionHeader("Sources")
       }
 
-      // MARK: Favorites
+      // MARK: Leagues
       Section {
-        chevronLink(destination: AllFavoritesView()) {
-          settingsRow(
-            icon: "star.fill",
-            title: "All favorites",
-            count: 0
-          )
-        }
-        .listRowBackground(GuideTheme.chromeColumn)
-        chevronLink(destination: FavoriteSportsView()) {
-          settingsRow(
-            icon: "sportscourt.fill",
-            title: "Sports",
-            count: favorites.favoriteSports.count
-          )
-        }
-        .listRowBackground(GuideTheme.chromeColumn)
-        chevronLink(destination: FavoriteLeaguesView()) {
-          settingsRow(
-            icon: "trophy.fill",
-            title: "Leagues",
-            count: favorites.favoriteLeagues.count
-          )
-        }
-        .listRowBackground(GuideTheme.chromeColumn)
-        chevronLink(destination: FavoriteTeamsView()) {
-          settingsRow(
-            icon: "person.3.fill",
-            title: "Teams",
-            count: favorites.favoriteTeams.count
-          )
+        purpleNavLink(destination: LeagueOrderView()) {
+          settingsRow(icon: "list.number", title: "Leagues", count: leagues.order.count)
         }
         .listRowBackground(GuideTheme.chromeColumn)
       } header: {
-        sectionHeader("Favorites")
+        sectionHeader("Guide")
       } footer: {
-        sectionFooter("Favorites surface live games on the home screen and mark tiles with a star.")
+        sectionFooter("Order the leagues the way you want the guide listed, and hide the ones you don't watch.")
       }
 
-      // MARK: Personalization
+      // MARK: Display
       Section {
-        chevronLink(destination: TVPersonalizationView()) {
-          settingsRow(icon: "tv", title: "TV personalization", count: 0)
+        Toggle(isOn: $miniTV.animation()) {
+          HStack(spacing: 12) {
+            settingsIcon(systemName: "tv")
+            VStack(alignment: .leading, spacing: 3) {
+              Text("Mini TV")
+                .foregroundStyle(GuideTheme.onChrome)
+              Text("When in landscape mode, the game will play on a miniature TV. If off, tilting the screen switches to full screen.")
+                .font(.footnote)
+                .foregroundStyle(GuideTheme.onChromeDim)
+            }
+          }
+          .padding(.vertical, 2)
         }
+        .tint(.accentColor)
         .listRowBackground(GuideTheme.chromeColumn)
+        if miniTV {
+          Picker(selection: $tvColorRaw) {
+            ForEach(TVFrameStyle.allCases) { style in
+              Text(style.displayName).tag(style.rawValue)
+            }
+          } label: {
+            HStack(spacing: 12) {
+              settingsIcon(systemName: "paintpalette.fill")
+              Text("TV color")
+                .foregroundStyle(GuideTheme.onChrome)
+            }
+          }
+          .pickerStyle(.menu)
+          .tint(GuideTheme.onChromeDim)
+          .listRowBackground(GuideTheme.chromeColumn)
+        }
       } header: {
-        sectionHeader("Personalization")
-      } footer: {
-        sectionFooter("Pick the look of the TV frame shown when you rotate to full-screen landscape.")
+        sectionHeader("Display")
       }
 
       // MARK: Debugging
@@ -101,7 +100,7 @@ struct SettingsView: View {
         }
         .tint(.accentColor)
         .listRowBackground(GuideTheme.chromeColumn)
-        chevronLink(destination: DiagnosticsView()) {
+        purpleNavLink(destination: DiagnosticsView()) {
           HStack(spacing: 12) {
             settingsIcon(systemName: "wrench.and.screwdriver.fill")
             Text("Source Diagnostics")
@@ -110,7 +109,7 @@ struct SettingsView: View {
           .padding(.vertical, 2)
         }
         .listRowBackground(GuideTheme.chromeColumn)
-        chevronLink(destination: TraversalLogView()) {
+        purpleNavLink(destination: TraversalLogView()) {
           HStack(spacing: 12) {
             settingsIcon(systemName: "list.bullet.rectangle.fill")
             Text("Traversal Log")
@@ -130,10 +129,7 @@ struct SettingsView: View {
     .background(GuideTheme.chromeHeader)
     .navigationTitle("")
     .navigationBarTitleDisplayMode(.inline)
-    // Match the guide's dark-purple chrome: tinted nav bar with light content.
-    .toolbarBackground(GuideTheme.chromeHeader, for: .navigationBar)
-    .toolbarBackground(.visible, for: .navigationBar)
-    .toolbarColorScheme(.dark, for: .navigationBar)
+    .darkNavigationBar()
   }
 
   // MARK: - Helpers
@@ -174,28 +170,6 @@ struct SettingsView: View {
       .font(.footnote)
       .foregroundStyle(GuideTheme.onChromeDim)
   }
-
-  /// A navigation row that draws its own light chevron. The system disclosure
-  /// indicator is dark gray and ignores tint, so it disappears on the indigo
-  /// rows — instead we lay a transparent NavigationLink behind the content
-  /// (still fully tappable) and add a visible trailing chevron ourselves.
-  @ViewBuilder
-  private func chevronLink<D: View, L: View>(
-    destination: D,
-    @ViewBuilder label: () -> L
-  ) -> some View {
-    ZStack {
-      NavigationLink(destination: destination) { EmptyView() }
-        .opacity(0)
-      HStack(spacing: 8) {
-        label()
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.right")
-          .font(.system(size: 13, weight: .semibold))
-          .foregroundStyle(GuideTheme.onChromeDim)
-      }
-    }
-  }
 }
 
 // MARK: - Source list page
@@ -215,7 +189,10 @@ struct SourceListView: View {
   @State private var editingSource: AnyStreamSource? = nil
   @State private var draftName = ""
   @State private var draftURL  = ""
+  @State private var draftKind: StreamSourceKind = .website
   @State private var editorError: String? = nil
+  /// True while a pasted Stremio add-on's manifest is being checked.
+  @State private var validating = false
   /// ID of the source whose swipe actions are currently revealed. That row's
   /// background rounds its corners (Notes-style) while the rest of the list
   /// stays a continuous group. iOS 27+ only (uses `onPresentationChanged`).
@@ -251,9 +228,11 @@ struct SourceListView: View {
           actionLabel: editingSource == nil ? "Add" : "Save",
           name: $draftName,
           url: $draftURL,
+          kind: $draftKind,
           errorMessage: editorError,
+          isBusy: validating,
           onCancel: { dismissEditor() },
-          onAdd: { commitEditor() }
+          onAdd: { Task { await commitEditor() } }
         )
         .padding(.horizontal, 24)
         .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -319,9 +298,15 @@ struct SourceListView: View {
         Text(source.name)
           .font(.body.weight(.medium))
           .foregroundStyle(GuideTheme.text)
-        Text(source.baseURL.host ?? source.baseURL.absoluteString)
-          .font(.caption)
-          .foregroundStyle(.blue)
+        HStack(spacing: 4) {
+          if source.kind == .stremioAddon {
+            Image(systemName: "puzzlepiece.extension.fill")
+              .accessibilityLabel("Stremio add-on")
+          }
+          Text(source.baseURL.host ?? source.baseURL.absoluteString)
+        }
+        .font(.caption)
+        .foregroundStyle(.blue)
       }
       Spacer()
       // v2.23 multi-toggle pool: each source has an independent enabled state.
@@ -340,6 +325,7 @@ struct SourceListView: View {
     editingSource = nil
     draftName = ""
     draftURL  = ""
+    draftKind = .website
     editorError = nil
     withAnimation(.spring(duration: 0.25)) { showEditor = true }
   }
@@ -347,7 +333,10 @@ struct SourceListView: View {
   private func beginEdit(_ source: AnyStreamSource) {
     editingSource = source
     draftName = source.name
-    draftURL  = source.baseURL.absoluteString
+    draftURL  = source.kind == .stremioAddon
+      ? source.baseURL.appending(path: "manifest.json").absoluteString
+      : source.baseURL.absoluteString
+    draftKind = source.kind
     editorError = nil
     withAnimation(.spring(duration: 0.25)) { showEditor = true }
   }
@@ -357,19 +346,37 @@ struct SourceListView: View {
     editingSource = nil
     draftName = ""
     draftURL  = ""
+    draftKind = .website
     editorError = nil
+    validating = false
   }
 
-  private func commitEditor() {
+  private func commitEditor() async {
+    guard !validating else { return }
     let trimName = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
     let trimURL  = draftURL.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimName.isEmpty else { editorError = "Please enter a name."; return }
     guard !trimURL.isEmpty  else { editorError = "Please enter a URL."; return }
+    // A manifest/stremio:// URL is an add-on whatever the picker says.
+    if AnyStreamSource.looksLikeStremioAddon(trimURL) { draftKind = .stremioAddon }
+    if draftKind == .stremioAddon {
+      // Check the add-on up front so a typo or a non-streaming add-on is
+      // caught here, not as a silent "no streams" at play time.
+      guard let base = StremioAddonSource.normalizedBaseURL(from: trimURL) else {
+        editorError = "Invalid add-on URL."; return
+      }
+      validating = true
+      let check = await StremioAddonSource(name: trimName, baseURL: base).checkManifest()
+      validating = false
+      if case .failure(let problem) = check {
+        editorError = problem.message; return
+      }
+    }
     let ok: Bool
     if let editing = editingSource {
-      ok = registry.updateSource(editing, name: trimName, urlString: trimURL)
+      ok = registry.updateSource(editing, name: trimName, urlString: trimURL, kind: draftKind)
     } else {
-      ok = registry.addSource(name: trimName, urlString: trimURL)
+      ok = registry.addSource(name: trimName, urlString: trimURL, kind: draftKind)
     }
     if ok { dismissEditor() }
     else { editorError = "Invalid URL or source already exists." }
@@ -383,7 +390,9 @@ private struct AddSourcePopup: View {
   var actionLabel: String = "Add"
   @Binding var name: String
   @Binding var url: String
+  @Binding var kind: StreamSourceKind
   let errorMessage: String?
+  var isBusy: Bool = false
   let onCancel: () -> Void
   let onAdd: () -> Void
 
@@ -393,7 +402,15 @@ private struct AddSourcePopup: View {
       Text(title)
         .font(.headline)
         .padding(.top, 20)
-        .padding(.bottom, 16)
+        .padding(.bottom, 12)
+
+      Picker("Source type", selection: $kind) {
+        Text("Website").tag(StreamSourceKind.website)
+        Text("Stremio Add-on").tag(StreamSourceKind.stremioAddon)
+      }
+      .pickerStyle(.segmented)
+      .padding(.horizontal, 4)
+      .padding(.bottom, 12)
 
       // Fields
       VStack(spacing: 0) {
@@ -402,7 +419,9 @@ private struct AddSourcePopup: View {
           .padding(.horizontal, 16)
           .padding(.vertical, 13)
         Divider().padding(.leading, 16)
-        TextField("URL (e.g. https://example.com)", text: $url)
+        TextField(kind == .stremioAddon
+                  ? "Add-on URL (…/manifest.json)"
+                  : "URL (e.g. https://example.com)", text: $url)
           .keyboardType(.URL)
           .autocorrectionDisabled()
           .textInputAutocapitalization(.never)
@@ -435,7 +454,8 @@ private struct AddSourcePopup: View {
           .fill(Color(.separator))
           .frame(width: 0.5, height: 44)
 
-        Button(actionLabel) { onAdd() }
+        Button(isBusy ? "Checking…" : actionLabel) { onAdd() }
+          .disabled(isBusy)
           .font(.body.bold())
           .foregroundStyle(.tint)
           .frame(maxWidth: .infinity)
@@ -446,11 +466,11 @@ private struct AddSourcePopup: View {
   }
 }
 
-// MARK: - Shared favorites styling
+// MARK: - Shared settings styling
 
 extension View {
   /// Common dark-purple, inset-grouped list chrome shared by every
-  /// settings/favorites sub-page so they all match the Settings look: purple
+  /// settings sub-page so they all match the Settings look: purple
   /// background, tinted nav bar, and a light (white) inline title.
   func darkSettingsList() -> some View {
     self
@@ -458,13 +478,20 @@ extension View {
       .scrollContentBackground(.hidden)
       .background(GuideTheme.chromeHeader)
       .navigationBarTitleDisplayMode(.inline)
+      .darkNavigationBar()
+  }
+
+  /// The guide's dark-purple chrome on the navigation bar, with light (white)
+  /// title and buttons so they stay readable.
+  func darkNavigationBar() -> some View {
+    self
       .toolbarBackground(GuideTheme.chromeHeader, for: .navigationBar)
       .toolbarBackground(.visible, for: .navigationBar)
       .toolbarColorScheme(.dark, for: .navigationBar)
   }
 }
 
-/// A favorites/settings navigation row that draws its own light chevron (the
+/// A settings navigation row that draws its own light chevron (the
 /// system disclosure indicator is dark gray and invisible on the indigo rows).
 @ViewBuilder
 func purpleNavLink<D: View, L: View>(
@@ -480,298 +507,6 @@ func purpleNavLink<D: View, L: View>(
       Image(systemName: "chevron.right")
         .font(.system(size: 13, weight: .semibold))
         .foregroundStyle(GuideTheme.onChromeDim)
-    }
-  }
-}
-
-/// Standard tap-to-toggle favorites star, filled-yellow when on.
-@ViewBuilder
-func FavoriteStar(_ on: Bool) -> some View {
-  Image(systemName: on ? "star.fill" : "star")
-    .font(.system(size: 17))
-    .foregroundStyle(on ? AnyShapeStyle(.yellow) : AnyShapeStyle(GuideTheme.onChromeDim))
-    // Nudge the star inward so it doesn't crowd the trailing A–Z index bar.
-    .padding(.trailing, 6)
-}
-
-// MARK: - Favorite Sports
-
-struct FavoriteSportsView: View {
-  @Environment(FavoritesStore.self) private var favorites
-
-  private var sports: [Sport] {
-    Sport.allCases.sorted {
-      $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
-    }
-  }
-
-  var body: some View {
-    List {
-      ForEach(sports) { sport in
-        Button { favorites.toggleSport(sport) } label: {
-          HStack(spacing: 14) {
-            Image(systemName: sport.sfSymbol)
-              .font(.system(size: 22, weight: .semibold))
-              .foregroundStyle(GuideTheme.channelIcon)
-              .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(sport.displayName)
-                .font(.body.weight(.medium))
-                .foregroundStyle(GuideTheme.onChrome)
-              Text(sport.leagues.map(\.displayName).joined(separator: ", "))
-                .font(.caption).foregroundStyle(GuideTheme.onChromeDim)
-                .lineLimit(1)
-            }
-            Spacer()
-            FavoriteStar(favorites.isSportFavorite(sport))
-          }
-          .padding(.vertical, 4)
-        }
-        .buttonStyle(.plain)
-        .listRowBackground(GuideTheme.chromeColumn)
-      }
-    }
-    .navigationTitle("All Sports")
-    .darkSettingsList()
-  }
-}
-
-// MARK: - Favorite Leagues
-
-struct FavoriteLeaguesView: View {
-  @Environment(FavoritesStore.self) private var favorites
-  @State private var search = ""
-
-  private var leagues: [SportLeague] {
-    // Hide `.other` — it's a catch-all bucket, not a real league.
-    let all = SportLeague.allCases.filter { $0 != .other }
-    let sorted = all.sorted {
-      $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
-    }
-    guard !search.isEmpty else { return sorted }
-    let q = search.lowercased()
-    return sorted.filter { $0.displayName.lowercased().contains(q) }
-  }
-
-  /// Alphabetic sections, e.g. [("M", [MLB, MLS]), …].
-  private var sections: [(letter: String, leagues: [SportLeague])] {
-    let groups = Dictionary(grouping: leagues) { String($0.displayName.prefix(1)).uppercased() }
-    return groups.keys.sorted().map { ($0, groups[$0]!) }
-  }
-
-  var body: some View {
-    ScrollViewReader { proxy in
-      ZStack(alignment: .trailing) {
-        List {
-          ForEach(sections, id: \.letter) { section in
-            Section {
-              ForEach(section.leagues) { league in
-                leagueRow(league)
-              }
-            } header: {
-              Text(section.letter)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(GuideTheme.onChromeDim)
-                .id(section.letter)
-            }
-          }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(GuideTheme.chromeHeader)
-
-        // Contacts-style A–Z index — only when not searching and there's
-        // more than one letter to jump between.
-        if search.isEmpty && sections.count > 1 {
-          let sectionLetters = sections.map(\.letter)
-          SectionIndexBar(letters: LeagueTeamsView.alphabet, available: Set(sectionLetters)) { letter in
-            let target = sectionLetters.first { $0 >= letter } ?? sectionLetters.last
-            if let target {
-              proxy.scrollTo(target, anchor: .top)
-            }
-          }
-          .padding(.trailing, 4)
-        }
-      }
-    }
-    .navigationTitle("All Leagues")
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbarBackground(GuideTheme.chromeHeader, for: .navigationBar)
-    .toolbarBackground(.visible, for: .navigationBar)
-    .toolbarColorScheme(.dark, for: .navigationBar)
-    .searchable(text: $search, prompt: "Search leagues…")
-  }
-
-  private func leagueRow(_ league: SportLeague) -> some View {
-    Button { favorites.toggleLeague(league) } label: {
-      HStack(spacing: 14) {
-        LeagueIcon(league: league, size: 40, showsBackground: false, symbolColor: GuideTheme.channelIcon)
-        Text(league.displayName)
-          .font(.body.weight(.medium))
-          .foregroundStyle(GuideTheme.onChrome)
-        Spacer()
-        FavoriteStar(favorites.isLeagueFavorite(league))
-      }
-      .padding(.vertical, 4)
-    }
-    .buttonStyle(.plain)
-    .listRowBackground(GuideTheme.chromeColumn)
-  }
-}
-
-// MARK: - Favorite Teams (league chooser)
-
-/// Top-level Teams page: a list of leagues. Tapping one pushes a dedicated
-/// page of that league's teams (instead of the old inline dropdown).
-struct FavoriteTeamsView: View {
-  private var groups: [(league: SportLeague, teams: [String])] {
-    FavoritesStore.knownTeams.sorted {
-      $0.league.displayName.localizedCaseInsensitiveCompare($1.league.displayName) == .orderedAscending
-    }
-  }
-
-  var body: some View {
-    List {
-      ForEach(groups, id: \.league) { group in
-        purpleNavLink(destination: LeagueTeamsView(league: group.league, teams: group.teams)) {
-          HStack(spacing: 14) {
-            LeagueIcon(league: group.league, size: 40, showsBackground: false, symbolColor: GuideTheme.channelIcon)
-            Text(group.league.displayName)
-              .font(.body.weight(.medium))
-              .foregroundStyle(GuideTheme.onChrome)
-          }
-          .padding(.vertical, 4)
-        }
-        .listRowBackground(GuideTheme.chromeColumn)
-      }
-    }
-    .navigationTitle("Select a league")
-    .darkSettingsList()
-  }
-}
-
-// MARK: - League teams page (A–Z index + search)
-
-struct LeagueTeamsView: View {
-  let league: SportLeague
-  let teams: [String]
-  @Environment(FavoritesStore.self) private var favorites
-  @State private var search = ""
-
-  private var filtered: [String] {
-    let sorted = teams.sorted()
-    guard !search.isEmpty else { return sorted }
-    let q = search.lowercased()
-    return sorted.filter { $0.lowercased().contains(q) }
-  }
-
-  /// The full A–Z index shown on the trailing edge, regardless of which
-  /// letters currently have teams.
-  static let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init)
-
-  /// Alphabetic sections, e.g. [("A", ["Astros", "Athletics"]), …].
-  private var sections: [(letter: String, teams: [String])] {
-    let groups = Dictionary(grouping: filtered) { String($0.prefix(1)).uppercased() }
-    return groups.keys.sorted().map { ($0, groups[$0]!.sorted()) }
-  }
-
-  var body: some View {
-    ScrollViewReader { proxy in
-      ZStack(alignment: .trailing) {
-        List {
-          ForEach(sections, id: \.letter) { section in
-            Section {
-              ForEach(section.teams, id: \.self) { team in
-                teamRow(team).listRowBackground(GuideTheme.chromeColumn)
-              }
-            } header: {
-              Text(section.letter)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(GuideTheme.onChromeDim)
-                .id(section.letter)
-            }
-          }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(GuideTheme.chromeHeader)
-
-        // Contacts-style A–Z index — only when not searching and there's
-        // more than one letter to jump between.
-        if search.isEmpty && sections.count > 1 {
-          let sectionLetters = sections.map(\.letter)
-          SectionIndexBar(letters: Self.alphabet, available: Set(sectionLetters)) { letter in
-            // Empty letters jump to the next section at or after them, so the
-            // full A–Z index stays usable even where a letter has no teams.
-            let target = sectionLetters.first { $0 >= letter } ?? sectionLetters.last
-            if let target {
-              // Snap straight to the section (no animation) so dragging the
-              // index tracks the finger instantly, like Contacts.
-              proxy.scrollTo(target, anchor: .top)
-            }
-          }
-          .padding(.trailing, 4)
-        }
-      }
-    }
-    .navigationTitle("All \(league.displayName) Teams")
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbarBackground(GuideTheme.chromeHeader, for: .navigationBar)
-    .toolbarBackground(.visible, for: .navigationBar)
-    .toolbarColorScheme(.dark, for: .navigationBar)
-    .searchable(text: $search, prompt: "Search teams…")
-  }
-
-  private func teamRow(_ team: String) -> some View {
-    Button { favorites.toggleTeam(team) } label: {
-      HStack(spacing: 12) {
-        TeamLogo(teamName: team, league: league, size: 32)
-        Text(team).font(.body).foregroundStyle(GuideTheme.onChrome)
-        Spacer()
-        FavoriteStar(favorites.isTeamFavorite(team))
-      }
-      .padding(.vertical, 3)
-    }
-    .buttonStyle(.plain)
-  }
-}
-
-/// Vertical alphabet index on the trailing edge. Tap or drag to jump. Sized to
-/// its letters (compact) and centered vertically rather than stretched edge to
-/// edge, with breathing room on either side.
-struct SectionIndexBar: View {
-  let letters: [String]
-  /// Letters that actually have a section to jump to; others render dimmed.
-  let available: Set<String>
-  let onSelect: (String) -> Void
-
-  var body: some View {
-    VStack(spacing: 2) {
-      ForEach(letters, id: \.self) { letter in
-        Text(letter)
-          .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(.tint)
-          .opacity(available.contains(letter) ? 1 : 0.3)
-      }
-    }
-    .frame(maxHeight: .infinity)
-    .padding(.vertical, 8)
-    .padding(.horizontal, 7)
-    .contentShape(Rectangle())
-    .overlay {
-      GeometryReader { geo in
-        Color.clear
-          .contentShape(Rectangle())
-          .gesture(
-            DragGesture(minimumDistance: 0)
-              .onChanged { value in
-                guard !letters.isEmpty, geo.size.height > 0 else { return }
-                let slot = geo.size.height / CGFloat(letters.count)
-                let idx = min(letters.count - 1, max(0, Int(value.location.y / slot)))
-                onSelect(letters[idx])
-              }
-          )
-      }
     }
   }
 }
@@ -794,10 +529,15 @@ struct LeagueIcon: View {
           .frame(width: size, height: size)
       }
 
+      if league.logoNeedsLightBackdrop {
+        RoundedRectangle(cornerRadius: size * 0.2)
+          .fill(.white)
+          .frame(width: size, height: size)
+      }
       if let logoURL = league.leagueLogoURL {
         CachedAsyncImage(url: logoURL) { image in
           image.resizable().scaledToFit()
-            .padding(showsBackground ? size * 0.12 : 0)
+            .padding(showsBackground || league.logoNeedsLightBackdrop ? size * 0.12 : 0)
         } placeholder: {
           symbolFallback
         }
@@ -818,214 +558,163 @@ struct LeagueIcon: View {
   }
 }
 
-// MARK: - All favorites
+// MARK: - League order
 
-/// One page showing every current favorite across sports, leagues, and teams,
-/// grouped into collapsible sections, with a tap-to-unfavorite star on each
-/// row. Themed to match the TV-guide look.
-struct AllFavoritesView: View {
-  @Environment(FavoritesStore.self) private var favorites
+/// The guide's league order, edited like a playlist: drag a row to reorder;
+/// Edit reveals a minus on each row that hides the league (it moves to Hidden,
+/// where it can be added back).
+struct LeagueOrderView: View {
+  @Environment(LeaguePreferences.self) private var leagues
+  @State private var isEditing = false
+  @State private var showHidden = false
 
-  private var favoriteSports: [Sport] {
-    Sport.allCases.filter { favorites.isSportFavorite($0) }
+  var body: some View {
+    reorderableList
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button(isEditing ? "Done" : "Edit") { withAnimation { isEditing.toggle() } }
+            .fontWeight(isEditing ? .semibold : .regular)
+            .tint(GuideTheme.channelIcon)
+        }
+      }
+      .navigationDestination(isPresented: $showHidden) { HiddenLeaguesView() }
+      .navigationTitle("Leagues")
+      .darkSettingsList()
   }
-  private var favoriteLeagues: [SportLeague] {
-    SportLeague.allCases.filter { $0 != .other && favorites.favoriteLeagues.contains($0) }
+
+  /// iOS 27 reorders by dragging the row itself, so the handle can be ours
+  /// (yellow, to match). Earlier systems need edit mode for `onMove`, whose
+  /// handle is the system's gray one.
+  @ViewBuilder
+  private var reorderableList: some View {
+    if #available(iOS 27, *) {
+      // The row background goes on the reorderable content: the inner
+      // modifier is lost when iOS 27 wraps each row for dragging.
+      list { rows.reorderable().listRowBackground(GuideTheme.chromeColumn) }
+        .reorderContainer(for: SportLeague.self) { difference in
+          let moved = difference.sources.compactMap(SportLeague.init(rawValue:))
+          switch difference.destination.position {
+          case .before(let id): leagues.move(moved, before: SportLeague(rawValue: id))
+          case .end: leagues.move(moved, before: nil)
+          @unknown default: break
+          }
+        }
+    } else {
+      list { rows.onMove { leagues.move(fromOffsets: $0, toOffset: $1) }.deleteDisabled(true) }
+        .environment(\.editMode, .constant(.active))
+    }
   }
-  private var favoriteTeams: [String] {
-    favorites.favoriteTeams.sorted()
+
+  private var rows: some DynamicViewContent {
+    ForEach(leagues.order) { league in
+      HStack(spacing: 14) {
+        if isEditing {
+          Button { withAnimation { leagues.hide(league) } } label: {
+            Image(systemName: "minus.circle.fill")
+              .font(.system(size: 20))
+              .foregroundStyle(.white, .red)
+          }
+          .buttonStyle(.borderless)
+          .accessibilityLabel("Hide")
+          .transition(.move(edge: .leading).combined(with: .opacity))
+        }
+        LeagueIcon(league: league, size: 34, showsBackground: false, symbolColor: GuideTheme.channelIcon)
+        Text(league.displayName)
+          .font(.body.weight(.medium))
+          .foregroundStyle(GuideTheme.onChrome)
+        Spacer()
+        if #available(iOS 27, *) {
+          Image(systemName: "line.3.horizontal")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(GuideTheme.channelIcon)
+            .accessibilityHidden(true)
+        }
+      }
+      .padding(.vertical, 2)
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(league.displayName)
+      .listRowBackground(GuideTheme.chromeColumn)
+    }
   }
+
+  private func list<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    List {
+      Section {
+        content()
+      } footer: {
+        Text("Drag to reorder. Leagues with a game on now are listed first, then the rest — both in this order.")
+          .font(.footnote)
+          .foregroundStyle(GuideTheme.onChromeDim)
+      }
+
+      Section {
+        // A Button, not a NavigationLink: before iOS 27 the list is in edit
+        // mode (for the drag handles), which disables links.
+        Button { showHidden = true } label: {
+          HStack(spacing: 14) {
+            Image(systemName: "eye.slash")
+              .font(.system(size: 17, weight: .semibold))
+              .foregroundStyle(GuideTheme.channelIcon)
+              .frame(width: 34)
+            Text("Hidden").foregroundStyle(GuideTheme.onChrome)
+            Spacer()
+            if !leagues.hidden.isEmpty {
+              Text("\(leagues.hidden.count)")
+                .font(.subheadline)
+                .foregroundStyle(GuideTheme.onChromeDim)
+            }
+            Image(systemName: "chevron.right")
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(GuideTheme.onChromeDim)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .listRowBackground(GuideTheme.chromeColumn)
+      }
+    }
+  }
+}
+
+/// Leagues taken off the guide; tap the plus to add one back (to the bottom
+/// of the order).
+struct HiddenLeaguesView: View {
+  @Environment(LeaguePreferences.self) private var leagues
 
   var body: some View {
     List {
-      if favoriteSports.isEmpty && favoriteLeagues.isEmpty && favoriteTeams.isEmpty {
-        Section {
-          Text("No favorites yet. Star sports, leagues, or teams to see them here.")
+      Section {
+        if leagues.hidden.isEmpty {
+          Text("No hidden leagues. Leagues you remove from your list show up here.")
             .font(.subheadline)
             .foregroundStyle(GuideTheme.onChromeDim)
             .listRowBackground(GuideTheme.chromeColumn)
         }
-      }
-
-      if !favoriteSports.isEmpty {
-        Section {
-          DisclosureGroup {
-            ForEach(favoriteSports) { sport in
-              HStack(spacing: 12) {
-                Image(systemName: sport.sfSymbol)
-                  .font(.system(size: 18, weight: .semibold))
-                  .foregroundStyle(GuideTheme.channelIcon)
-                  .frame(width: 34, height: 34)
-                Text(sport.displayName).foregroundStyle(GuideTheme.onChrome)
-                Spacer()
-                starButton { favorites.toggleSport(sport) }
-              }
-              .padding(.vertical, 2)
-              .listRowBackground(GuideTheme.chromeColumn)
+        ForEach(leagues.hidden) { league in
+          HStack(spacing: 14) {
+            Button { withAnimation { leagues.show(league) } } label: {
+              Image(systemName: "plus.circle.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(.white, .green)
             }
-          } label: {
-            sectionLabel("Sports", systemImage: "sportscourt.fill")
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Show \(league.displayName)")
+            LeagueIcon(league: league, size: 34, showsBackground: false, symbolColor: GuideTheme.channelIcon)
+            Text(league.displayName)
+              .font(.body.weight(.medium))
+              .foregroundStyle(GuideTheme.onChrome)
           }
+          .padding(.vertical, 2)
           .listRowBackground(GuideTheme.chromeColumn)
         }
-      }
-
-      if !favoriteLeagues.isEmpty {
-        Section {
-          DisclosureGroup {
-            ForEach(favoriteLeagues) { league in
-              HStack(spacing: 12) {
-                LeagueIcon(league: league, size: 34, showsBackground: false, symbolColor: GuideTheme.channelIcon)
-                Text(league.displayName).foregroundStyle(GuideTheme.onChrome)
-                Spacer()
-                starButton { favorites.toggleLeague(league) }
-              }
-              .padding(.vertical, 2)
-              .listRowBackground(GuideTheme.chromeColumn)
-            }
-          } label: {
-            sectionLabel("Leagues", systemImage: "trophy.fill")
-          }
-          .listRowBackground(GuideTheme.chromeColumn)
-        }
-      }
-
-      if !favoriteTeams.isEmpty {
-        Section {
-          DisclosureGroup {
-            ForEach(favoriteTeams, id: \.self) { team in
-              HStack(spacing: 12) {
-                // Real crest when we can resolve the team's league; TeamLogo
-                // falls back to a colored initials circle when no logo exists.
-                TeamLogo(
-                  teamName: team.capitalized,
-                  league: FavoritesStore.league(forTeamNamed: team) ?? .other,
-                  size: 34
-                )
-                Text(team.capitalized).foregroundStyle(GuideTheme.onChrome)
-                Spacer()
-                starButton { favorites.toggleTeam(team) }
-              }
-              .padding(.vertical, 2)
-              .listRowBackground(GuideTheme.chromeColumn)
-            }
-          } label: {
-            sectionLabel("Teams", systemImage: "person.3.fill")
-          }
-          .listRowBackground(GuideTheme.chromeColumn)
-        }
+      } footer: {
+        Text("Hidden leagues don't appear in the guide. Added leagues go to the bottom of your order.")
+          .font(.footnote)
+          .foregroundStyle(GuideTheme.onChromeDim)
       }
     }
-    .tint(GuideTheme.onChromeDim)
-    .listStyle(.insetGrouped)
-    .scrollContentBackground(.hidden)
-    .background(GuideTheme.chromeHeader)
-    .navigationTitle("All Favorites")
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbarBackground(GuideTheme.chromeHeader, for: .navigationBar)
-    .toolbarBackground(.visible, for: .navigationBar)
-    .toolbarColorScheme(.dark, for: .navigationBar)
-  }
-
-  private func sectionLabel(_ title: String, systemImage: String) -> some View {
-    HStack(spacing: 12) {
-      Image(systemName: systemImage)
-        .font(.system(size: 18, weight: .semibold))
-        .foregroundStyle(GuideTheme.channelIcon)
-        .frame(width: 32, height: 32)
-      Text(title).font(.body.weight(.semibold)).foregroundStyle(GuideTheme.onChrome)
-    }
-  }
-
-  private func starButton(_ action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Image(systemName: "star.fill")
-        .font(.system(size: 17))
-        .foregroundStyle(.yellow)
-        // Fixed width + trailing inset so every row's star lines up in the
-        // same column, pulled slightly in from the edge.
-        .frame(width: 28, alignment: .center)
-        .padding(.trailing, 4)
-    }
-    .buttonStyle(.plain)
-  }
-}
-
-struct TVPersonalizationView: View {
-  @AppStorage(TVFrameStyle.storageKey) private var styleRaw = TVFrameStyle.defaultStyle.rawValue
-
-  private var selected: TVFrameStyle { TVFrameStyle(rawValue: styleRaw) ?? .defaultStyle }
-
-  var body: some View {
-    List {
-      Section {
-        TVFramePreview(color: selected.color)
-          .frame(height: 150)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 8)
-          .listRowBackground(Color.clear)
-      } header: {
-        Text("Preview")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(GuideTheme.onChrome)
-      }
-
-      Section {
-        ForEach(TVFrameStyle.allCases) { style in
-          Button { styleRaw = style.rawValue } label: {
-            HStack(spacing: 14) {
-              RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(style.color)
-                .frame(width: 34, height: 24)
-                .overlay(
-                  RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .stroke(GuideTheme.onChromeDim.opacity(0.4), lineWidth: 0.5)
-                )
-              Text(style.displayName)
-                .font(.body.weight(.medium))
-                .foregroundStyle(GuideTheme.onChrome)
-              Spacer()
-              if style == selected {
-                Image(systemName: "checkmark")
-                  .font(.system(size: 15, weight: .bold))
-                  .foregroundStyle(GuideTheme.channelIcon)
-              }
-            }
-            .padding(.vertical, 4)
-          }
-          .buttonStyle(.plain)
-          .listRowBackground(GuideTheme.chromeColumn)
-        }
-      } header: {
-        Text("Frame color")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(GuideTheme.onChrome)
-      }
-    }
-    .navigationTitle("TV personalization")
+    .navigationTitle("Hidden")
     .darkSettingsList()
   }
 }
 
-/// A small flat-screen-TV-on-a-stand preview drawn in the given frame color.
-struct TVFramePreview: View {
-  let color: Color
-
-  var body: some View {
-    VStack(spacing: 0) {
-      RoundedRectangle(cornerRadius: 8, style: .continuous)
-        .fill(Color.black)
-        .aspectRatio(16.0 / 9.0, contentMode: .fit)
-        .padding(8)
-        .background(
-          RoundedRectangle(cornerRadius: 12, style: .continuous).fill(color)
-        )
-      Rectangle()
-        .fill(color)
-        .frame(width: 14, height: 10)
-      RoundedRectangle(cornerRadius: 2, style: .continuous)
-        .fill(color)
-        .frame(width: 70, height: 6)
-    }
-  }
-}

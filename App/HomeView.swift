@@ -2,19 +2,29 @@ import SwiftUI
 
 struct HomeView: View {
   @Environment(SourceRegistry.self) private var registry
-  @Environment(FavoritesStore.self) private var favorites
+  @Environment(LeaguePreferences.self) private var leagues
   /// Compact height = landscape on iPhone. In that case the stream takes over
   /// the whole screen (guide + header hidden) with the channel controls beside.
   @Environment(\.verticalSizeClass) private var verticalSizeClass
-  @State private var availableLeagues: [SportLeague] = []
+  @Environment(\.scenePhase) private var scenePhase
   @State private var allLiveGames: [Game] = []
   @State private var allUpcomingGames: [Game] = []
   @State private var isLoadingLeagues = true
   @State private var isLoadingLive = false
   @State private var isRetrying = false
+  /// Bumped at the start of every load. A load only publishes its results if
+  /// it's still the latest, so a slow older load (poll vs. a settings change
+  /// vs. pull-to-refresh) can't overwrite newer data.
+  @State private var loadGeneration = 0
+  /// When the guide last published fresh data — the 60 s refresh loop sleeps
+  /// while the app is in the background, so coming back can show hours-old
+  /// listings (games that ended still marked live) until it wakes.
+  @State private var lastLoadAt = Date.distantPast
+  /// Each source's last non-empty listing matches (see `carryOverMatches`).
+  @State private var lastGoodMatches: [String: (at: Date, matches: [String: URL])] = [:]
 
-  /// The game currently shown in the TV. Auto-selected on load (best live
-  /// game by favorites/popularity); changed by tapping a guide block or
+  /// The game currently shown in the TV. Auto-selected on first load (best
+  /// live game in the user's league order); changed by tapping a guide block or
   /// channel-surfing with the up/down controls.
   @State private var selectedGame: Game? = nil
   /// Stack of previously viewed game IDs, powering the "prev." button.
@@ -37,12 +47,40 @@ struct HomeView: View {
         await loadAllLiveGames()
       }
     }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active { FreezeMonitor.logOverlayWindows() }
+      if phase == .active, Date().timeIntervalSince(lastLoadAt) > 60 {
+        Task { await loadAllLiveGames() }
+      }
+    }
+    .task {
+      // The player found the selected game already over: refresh (its fresh
+      // ESPN check updated the schedule) and tune to what's on instead.
+      for await note in NotificationCenter.default.notifications(named: .gameEnded) {
+        let endedID = note.object as? String
+        await loadAllLiveGames()
+        if selectedGame?.id == endedID {
+          selectedGame = nil
+          rebindOrAutoSelect()
+        }
+      }
+    }
     .onChange(of: registry.selectedSource) { _, _ in Task { await loadLeagues() } }
     .onChange(of: registry.sources)        { _, _ in Task { await loadLeagues() } }
     .onChange(of: registry.enabledSourceIDs) { _, _ in Task { await loadLeagues() } }
-    .onChange(of: favorites.favoriteLeagues) { _, _ in resortGames() }
-    .onChange(of: favorites.favoriteTeams)   { _, _ in resortGames() }
-    .onChange(of: favorites.favoriteSports)  { _, _ in resortGames() }
+    .onChange(of: leagues.order) { _, _ in resortGames() }
+    // Hidden leagues are dropped before stream matching, so showing one again
+    // needs a reload, not just a re-sort.
+    .onChange(of: leagues.hidden) { _, _ in
+      Task {
+        await loadAllLiveGames()
+        // Hid the league being watched: tune to what the guide now leads with.
+        if let current = selectedGame, leagues.isHidden(current.league) {
+          selectedGame = nil
+          rebindOrAutoSelect()
+        }
+      }
+    }
   }
 
   // MARK: - Header
@@ -55,7 +93,7 @@ struct HomeView: View {
       Spacer()
       NavigationLink {
         SettingsView()
-          .environment(favorites)
+          .environment(leagues)
           .environment(registry)
       } label: {
         Image(systemName: "gearshape.fill")
@@ -79,7 +117,7 @@ struct HomeView: View {
       if !isLandscape { header }
       if registry.enabledSources.isEmpty {
         noSourcesState
-      } else if isLoadingLeagues && availableLeagues.isEmpty {
+      } else if isLoadingLeagues && allLiveGames.isEmpty && allUpcomingGames.isEmpty {
         Spacer()
         LoadingPhraseView()
         Spacer()
@@ -116,8 +154,7 @@ struct HomeView: View {
         ScrollViewReader { proxy in
           ScrollView(.vertical, showsIndicators: false) {
             TVGuideView(
-              live: allLiveGames,
-              upcoming: allUpcomingGames,
+              channels: surfChannels,
               selectedGameID: selectedGame?.id,
               availableWidth: geo.size.width,
               onSelect: { select($0) }
@@ -134,10 +171,11 @@ struct HomeView: View {
           // Keep the tuned-in channel on screen. A nil anchor scrolls the
           // minimum amount, so the guide only "pages" when the selected
           // channel is off-screen and stays put when it's already visible.
-          .onChange(of: selectedGame) { _, game in
-            guard let game,
+          // Keyed on the id so a data refresh of the same game doesn't scroll.
+          .onChange(of: selectedGame?.id) { _, id in
+            guard let id,
                   let channel = surfChannels.first(where: { ch in
-                    ch.games.contains { $0.id == game.id }
+                    ch.games.contains { $0.id == id }
                   }) else { return }
             withAnimation(.easeInOut(duration: 0.3)) {
               proxy.scrollTo("ch-\(channel.id)", anchor: nil)
@@ -155,7 +193,8 @@ struct HomeView: View {
   /// The guide's channel rows in the exact order they're drawn on screen, so
   /// the up/down controls walk the listing top-to-bottom like a TV remote.
   private var surfChannels: [GuideChannel] {
-    TVGuideLayout.channels(live: allLiveGames, upcoming: allUpcomingGames, now: Date())
+    TVGuideLayout.channels(live: allLiveGames, upcoming: allUpcomingGames, now: Date(),
+                           rank: leagues.rank(of:))
   }
 
   /// The game a channel row "tunes to": the live game if one is on, otherwise
@@ -200,13 +239,26 @@ struct HomeView: View {
     }
   }
 
-  /// Pick the best game for the TV when nothing is selected (or the prior
-  /// selection has left the feed). Games are already sorted favorites-first,
-  /// so the head of the live list is the best choice.
-  private func autoSelectIfNeeded() {
-    let all = allLiveGames + allUpcomingGames
-    if let sel = selectedGame, all.contains(where: { $0.id == sel.id }) { return }
-    selectedGame = allLiveGames.first ?? allUpcomingGames.first
+  /// After a load: with nothing selected, tune to the guide's top game. With a selection,
+  /// re-bind it to the fresh copy so live status, score, and stream URLs stay
+  /// current. If it has left the feed, keep showing the last snapshot rather
+  /// than switching channels on the user.
+  private func rebindOrAutoSelect() {
+    guard let current = selectedGame else {
+      // "Top game" = what the guide shows first: the first row with a live
+      // game, else the top row's next game — the same order the up/down
+      // controls walk.
+      let channels = surfChannels
+      // A real game, not a whip-around channel: those depend on a source
+      // carrying the channel, so they're for picking, not auto-tuning.
+      let gameRows = channels.filter { $0.label == nil }
+      selectedGame = gameRows.lazy.compactMap { $0.games.first(where: \.isLive) }.first
+        ?? gameRows.first.flatMap(tunedGame)
+      return
+    }
+    if let fresh = (allLiveGames + allUpcomingGames).first(where: { $0.id == current.id }) {
+      selectedGame = fresh
+    }
   }
 
   // MARK: - No-sources state (first launch)
@@ -274,28 +326,52 @@ struct HomeView: View {
   private func loadLeagues(forceRefresh: Bool = false) async {
     isLoadingLeagues = true
     await loadAllLiveGames(forceRefresh: forceRefresh)
-    isLoadingLeagues = false
   }
 
   private func loadAllLiveGames(forceRefresh: Bool = false) async {
+    loadGeneration += 1
+    let generation = loadGeneration
     isLoadingLive = true
-    let favLeagues = favorites.favoriteLeagues
-    let favTeams   = favorites.favoriteTeams
-    let favSports  = favorites.favoriteSports
     let enabled = registry.enabledSources
 
-    let canonicalGames = await ScheduleAggregator.shared.todaysGames(forceRefresh: forceRefresh)
+    let schedule = await ScheduleAggregator.shared.todaysGames(forceRefresh: forceRefresh)
+    // Only games the guide can show: anything else would be stream-matched
+    // and could be auto-tuned or surfed to with no row on screen.
+    let now = Date()
+    let canonicalGames = schedule.filter {
+      !Self.isFinished($0) && !leagues.isHidden($0.league) && TVGuideLayout.isOnGuide($0, now: now)
+    }
+    // Channel-style Stremio add-ons are matched to games through TV listings;
+    // fetch those in the background now so they're ready by the time a game
+    // is tapped (the first download/parse takes a while).
+    if enabled.contains(where: { $0.kind == .stremioAddon }) {
+      Task.detached(priority: .utility) { await SportsEPG.shared.warm() }
+    }
 
-    var matchesBySource: [(sourceID: String, matches: [String: URL])] = []
-    await withTaskGroup(of: (String, [String: URL]).self) { group in
-      for source in enabled {
+    // Slotted by source index so each game's `streamURLs` keep the registry's
+    // source order from load to load, whichever source answers first.
+    var matchesBySource = [(sourceID: String, matches: [String: URL])](
+      repeating: ("", [:]), count: enabled.count
+    )
+    await withTaskGroup(of: (Int, (String, [String: URL])).self) { group in
+      for (index, source) in enabled.enumerated() {
         group.addTask {
-          await Self.boundedMatchedGameURLs(
+          (index, await Self.boundedMatchedGameURLs(
             source: source, canonical: canonicalGames, budgetSeconds: 15
-          )
+          ))
         }
       }
-      for await pair in group { matchesBySource.append(pair) }
+      for await (index, pair) in group { matchesBySource[index] = pair }
+    }
+
+    // A source that comes back empty (rate-limited, throttled, slow) keeps
+    // its recent matches instead of losing every game until the next good
+    // refresh.
+    for i in matchesBySource.indices {
+      let (sourceID, matches) = matchesBySource[i]
+      matchesBySource[i].matches = Self.carryOverMatches(
+        matches, previous: lastGoodMatches[sourceID], now: now)
+      if !matches.isEmpty { lastGoodMatches[sourceID] = (now, matches) }
     }
 
     var streamsByGameID: [String: [GameStreamCandidate]] = [:]
@@ -307,83 +383,33 @@ struct HomeView: View {
       }
     }
 
-    let gamesWithStreams: [Game] = canonicalGames.map { game in
-      let streams = streamsByGameID[game.id] ?? []
-      let primaryURL = streams.first?.pageURL ?? game.pageURL
-      return Game(
-        id: game.id,
-        homeTeam: game.homeTeam,
-        awayTeam: game.awayTeam,
-        scheduledTime: game.scheduledTime,
-        timeIsKnown: game.timeIsKnown,
-        isLive: game.isLive,
-        liveStatus: game.liveStatus,
-        isEvent: game.isEvent,
-        isPremium: game.isPremium,
-        pageURL: primaryURL,
-        streamURLs: streams,
-        league: game.league
-      )
+    let games: [Game] = canonicalGames.map { game in
+      var game = game
+      game.streamURLs = streamsByGameID[game.id] ?? []
+      game.pageURL = game.streamURLs.first?.pageURL ?? game.pageURL
+      return game
     }
 
-    let cutoff: Date = {
-      let etTZ = TimeZone(identifier: "America/New_York")!
-      var cal = Calendar(identifier: .gregorian)
-      cal.timeZone = etTZ
-      let startOfToday = cal.startOfDay(for: Date())
-      return cal.date(byAdding: .day, value: 2, to: startOfToday) ?? Date.distantFuture
-    }()
-    let allGames = gamesWithStreams.filter { game in
-      if game.isLive { return true }
-      // Drop games that have already finished — only live + still-upcoming
-      // games belong in the guide.
-      if Self.isFinished(game) { return false }
-      guard let st = game.scheduledTime else { return true }
-      return st < cutoff
-    }
+    await LogoPrefetcher.shared.warm(games: games)
 
-    await LogoPrefetcher.shared.warm(games: allGames)
-
-    let leaguesWithGames = Set(allGames.map(\.league))
-    availableLeagues = Array(leaguesWithGames).sorted {
-      if $0.popularityRank != $1.popularityRank {
-        return $0.popularityRank < $1.popularityRank
-      }
-      return $0.displayName < $1.displayName
-    }
-
-    let all = allGames
-
-    let liveSortFn: (Game, Game) -> Bool = { a, b in
-      let aFav = isFavorite(a, leagues: favLeagues, teams: favTeams, sports: favSports)
-      let bFav = isFavorite(b, leagues: favLeagues, teams: favTeams, sports: favSports)
-      if aFav != bFav { return aFav }
-      if a.league.popularityRank != b.league.popularityRank {
-        return a.league.popularityRank < b.league.popularityRank
-      }
-      return a.title < b.title
-    }
-
-    let upcomingSortFn: (Game, Game) -> Bool = { a, b in
-      let aFav = isFavorite(a, leagues: favLeagues, teams: favTeams, sports: favSports)
-      let bFav = isFavorite(b, leagues: favLeagues, teams: favTeams, sports: favSports)
-      if aFav != bFav { return aFav }
-      switch (a.scheduledTime, b.scheduledTime) {
-      case let (at?, bt?): return at < bt
-      case (.some, .none): return true
-      default:
-        if a.league.popularityRank != b.league.popularityRank {
-          return a.league.popularityRank < b.league.popularityRank
-        }
-        return a.title < b.title
-      }
-    }
-
-    allLiveGames     = all.filter {  $0.isLive }.sorted(by: liveSortFn)
-    allUpcomingGames = all.filter { !$0.isLive }.sorted(by: upcomingSortFn)
-
-    autoSelectIfNeeded()
+    guard generation == loadGeneration else { return }
+    lastLoadAt = Date()
+    publishSorted(games)
+    rebindOrAutoSelect()
     isLoadingLive = false
+    isLoadingLeagues = false
+  }
+
+  /// How long a source's last good matches stand in for an empty refresh.
+  static let matchCarryOver: TimeInterval = 15 * 60
+
+  /// `fresh`, or — when a refresh found nothing — the source's matches from
+  /// the last `matchCarryOver`, so one bad refresh doesn't drop its games.
+  static func carryOverMatches(_ fresh: [String: URL],
+                               previous: (at: Date, matches: [String: URL])?,
+                               now: Date) -> [String: URL] {
+    guard fresh.isEmpty, let previous, now.timeIntervalSince(previous.at) < matchCarryOver else { return fresh }
+    return previous.matches
   }
 
   static func boundedMatchedGameURLs(
@@ -414,6 +440,7 @@ struct HomeView: View {
   /// enough ago that its typical run-time has elapsed.
   static func isFinished(_ game: Game) -> Bool {
     if game.isLive { return false }
+    if let end = game.scheduledEnd { return Date() > end }
     if let s = game.liveStatus?.lowercased(), !s.isEmpty {
       if s.contains("final") || s.contains("ft") || s.contains("full time")
         || s.contains("ended") || s.contains("result") {
@@ -432,81 +459,34 @@ struct HomeView: View {
     return false
   }
 
-  nonisolated static func matchesTeamPair(home: String, away: String, target: Game) -> Bool {
-    let lhs = pairKeyForMatching(home: home, away: away)
-    let rhs = pairKeyForMatching(home: target.homeTeam, away: target.awayTeam)
-    if lhs == rhs { return true }
-    // Fuzzy fallback: the candidate's two teams resemble the target's two teams
-    // (in either home/away orientation) by name similarity. Catches spelling
-    // and cross-language variants that an exact key compare misses.
-    func compact(_ s: String) -> String {
-      normalizeForMatch(s).replacingOccurrences(of: " ", with: "")
-    }
-    let cHome = compact(home), cAway = compact(away)
-    let tHome = compact(target.homeTeam), tAway = compact(target.awayTeam)
-    guard !cHome.isEmpty, !cAway.isEmpty, !tHome.isEmpty, !tAway.isEmpty else { return false }
-    let direct = min(StringSimilarity.dice(cHome, tHome), StringSimilarity.dice(cAway, tAway))
-    let swapped = min(StringSimilarity.dice(cHome, tAway), StringSimilarity.dice(cAway, tHome))
-    return max(direct, swapped) >= 0.8
-  }
-
-  nonisolated static func pairKeyForMatching(home: String, away: String) -> String {
-    let h = normalizeForMatch(home)
-    let a = normalizeForMatch(away)
-    return h <= a ? "\(h)|\(a)" : "\(a)|\(h)"
-  }
-
+  /// Lowercase, fold diacritics, every character outside `[a-z0-9 ]` → one
+  /// space, trimmed — the haystack form all matchers compare. One shared
+  /// implementation lives in TeamAliasIndex.
   nonisolated static func normalizeForMatch(_ s: String) -> String {
-    s.lowercased()
-      .folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US"))
-      .replacingOccurrences(of: "[^a-z0-9 ]", with: " ", options: .regularExpression)
-      .replacingOccurrences(of: " +", with: " ", options: .regularExpression)
-      .trimmingCharacters(in: .whitespaces)
+    TeamAliasIndex.normalizeForMatch(s)
+  }
+
+  /// Splits `games` into the live and upcoming lists in the user's league
+  /// order (upcoming by start time first). Reads the order at call time so
+  /// it's right for both loads and reorders.
+  private func publishSorted(_ games: [Game]) {
+    func byLeagueThenTitle(_ a: Game, _ b: Game) -> Bool {
+      let ra = leagues.rank(of: a.league), rb = leagues.rank(of: b.league)
+      return ra != rb ? ra < rb : a.title < b.title
+    }
+    allLiveGames = games.filter(\.isLive).sorted(by: byLeagueThenTitle)
+    allUpcomingGames = games.filter { !$0.isLive }.sorted { a, b in
+      switch (a.scheduledTime, b.scheduledTime) {
+      case let (at?, bt?) where at != bt: return at < bt
+      case (.some, .none): return true
+      case (.none, .some): return false
+      default: return byLeagueThenTitle(a, b)
+      }
+    }
   }
 
   private func resortGames() {
-    let favLeagues = favorites.favoriteLeagues
-    let favTeams   = favorites.favoriteTeams
-    let favSports  = favorites.favoriteSports
-    let liveSortFn: (Game, Game) -> Bool = { a, b in
-      let aFav = isFavorite(a, leagues: favLeagues, teams: favTeams, sports: favSports)
-      let bFav = isFavorite(b, leagues: favLeagues, teams: favTeams, sports: favSports)
-      if aFav != bFav { return aFav }
-      if a.league.popularityRank != b.league.popularityRank {
-        return a.league.popularityRank < b.league.popularityRank
-      }
-      return a.title < b.title
-    }
-    let upcomingSortFn: (Game, Game) -> Bool = { a, b in
-      let aFav = isFavorite(a, leagues: favLeagues, teams: favTeams, sports: favSports)
-      let bFav = isFavorite(b, leagues: favLeagues, teams: favTeams, sports: favSports)
-      if aFav != bFav { return aFav }
-      switch (a.scheduledTime, b.scheduledTime) {
-      case let (at?, bt?): return at < bt
-      case (.some, .none): return true
-      default:
-        if a.league.popularityRank != b.league.popularityRank {
-          return a.league.popularityRank < b.league.popularityRank
-        }
-        return a.title < b.title
-      }
-    }
-    allLiveGames = allLiveGames.sorted(by: liveSortFn)
-    allUpcomingGames = allUpcomingGames.sorted(by: upcomingSortFn)
-  }
-
-  private func isFavorite(
-    _ game: Game,
-    leagues: Set<SportLeague>,
-    teams: Set<String>,
-    sports: Set<Sport>
-  ) -> Bool {
-    if leagues.contains(game.league) { return true }
-    if sports.contains(where: { $0.leagues.contains(game.league) }) { return true }
-    let h = game.homeTeam.lowercased()
-    let a = game.awayTeam.lowercased()
-    return teams.contains { h.contains($0) || $0.contains(h) } ||
-           teams.contains { a.contains($0) || $0.contains(a) }
+    publishSorted(allLiveGames + allUpcomingGames)
   }
 }
 
@@ -595,197 +575,6 @@ struct LoadingPhraseView: View {
     .onReceive(Timer.publish(every: 2.5, on: .main, in: .common).autoconnect()) { _ in
       withAnimation(.easeInOut(duration: 0.35)) {
         index += 1
-      }
-    }
-  }
-}
-
-// MARK: - Live game row
-
-struct LiveGameRow: View {
-  let game: Game
-
-  private var usesLeagueFallback: Bool {
-    ESPNScoreboardService.apiPath(for: game.league) == nil
-  }
-
-  var body: some View {
-    HStack(spacing: 14) {
-      if game.isEvent || usesLeagueFallback {
-        leagueIconCircle
-      } else {
-        VStack(spacing: 5) {
-          TeamLogo(teamName: game.homeTeam, league: game.league, size: 24)
-          TeamLogo(teamName: game.awayTeam, league: game.league, size: 24)
-        }
-        .frame(width: 52)
-      }
-
-      VStack(alignment: .leading, spacing: 5) {
-        let isSingleName = game.isEvent || game.awayTeam.isEmpty || game.awayTeam == "TBD"
-        if isSingleName {
-          Text(game.homeTeam)
-            .font(.system(size: 14, weight: .bold))
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-        } else {
-          Text(game.homeTeam)
-            .font(.system(size: 14, weight: .bold))
-            .lineLimit(1)
-          Text(game.awayTeam)
-            .font(.system(size: 14, weight: .bold))
-            .lineLimit(1)
-        }
-      }
-
-      Spacer()
-
-      if game.isLive {
-        LiveStatusBadge(status: game.liveStatus)
-      } else {
-        VStack(alignment: .trailing, spacing: 2) {
-          if let day = game.displayDay {
-            Text(day)
-              .font(.caption2)
-              .foregroundStyle(.tertiary)
-          }
-          Text(game.displayTime)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-        }
-      }
-
-      Image(systemName: "chevron.right")
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.quaternary)
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 12)
-    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
-    .overlay(alignment: .topLeading) {
-      if !game.isEvent && !usesLeagueFallback {
-        LeagueIcon(league: game.league, size: 22)
-          .offset(x: -8, y: -8)
-      }
-    }
-  }
-
-  private var leagueIconCircle: some View {
-    ZStack {
-      Circle().fill(game.league.accentColor.opacity(0.15))
-      if let logoURL = game.league.leagueLogoURL {
-        CachedAsyncImage(url: logoURL) { image in
-          image.resizable().scaledToFit().padding(8)
-        } placeholder: {
-          Text(game.league.emoji)
-            .font(.system(size: 28))
-        }
-      } else {
-        Text(game.league.emoji)
-          .font(.system(size: 28))
-      }
-    }
-    .frame(width: 52, height: 52)
-  }
-}
-
-// MARK: - Browse tile (still used by other views if any)
-
-struct BrowseTile: View {
-  let source: AnyStreamSource
-
-  var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 16)
-        .fill(Color.secondary.opacity(0.13))
-        .aspectRatio(1, contentMode: .fit)
-      VStack(spacing: 10) {
-        Image(systemName: "globe")
-          .font(.system(size: 36, weight: .bold))
-          .foregroundStyle(Color.secondary)
-          .frame(height: 50)
-        Text("Browse")
-          .font(.system(size: 20, weight: .bold))
-          .foregroundStyle(Color.secondary.opacity(0.85))
-          .minimumScaleFactor(0.3)
-          .frame(maxWidth: .infinity)
-          .padding(.horizontal, 6)
-      }
-    }
-  }
-}
-
-// MARK: - Favorites tile (still used by other views if any)
-
-struct FavoritesTile: View {
-  var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 16)
-        .fill(Color.yellow.opacity(0.13))
-        .aspectRatio(1, contentMode: .fit)
-      VStack(spacing: 10) {
-        Image(systemName: "star.fill")
-          .font(.system(size: 36, weight: .bold))
-          .foregroundStyle(.yellow)
-          .frame(height: 50)
-        Text("Favorites")
-          .font(.system(size: 20, weight: .bold))
-          .foregroundStyle(Color.yellow.opacity(0.85))
-          .minimumScaleFactor(0.3)
-          .frame(maxWidth: .infinity)
-          .padding(.horizontal, 6)
-      }
-    }
-  }
-}
-
-// MARK: - League tile (still used by other views if any)
-
-struct LeagueTile: View {
-  let league: SportLeague
-  var isFavorite: Bool = false
-
-  var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 16)
-        .fill(league.accentColor.opacity(0.13))
-        .aspectRatio(1, contentMode: .fit)
-
-      VStack(spacing: 10) {
-        if let logoURL = league.leagueLogoURL {
-          CachedAsyncImage(url: logoURL) { image in
-            image.resizable().scaledToFit()
-          } placeholder: {
-            Text(league.emoji)
-              .font(.system(size: 42))
-          }
-          .frame(maxWidth: 68, maxHeight: 42)
-        } else {
-          Text(league.emoji)
-            .font(.system(size: 42))
-        }
-
-        Text(league.displayName)
-          .font(.system(size: 20, weight: .bold))
-          .foregroundStyle(league.accentColor.opacity(0.85))
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(0.3)
-          .frame(maxWidth: .infinity)
-          .padding(.horizontal, 6)
-      }
-    }
-    .overlay(alignment: .topTrailing) {
-      if isFavorite {
-        ZStack {
-          Image(systemName: "star.fill")
-            .font(.system(size: 21, weight: .bold))
-            .foregroundStyle(.white)
-          Image(systemName: "star.fill")
-            .font(.system(size: 17, weight: .bold))
-            .foregroundStyle(.yellow)
-        }
-        .padding(5)
       }
     }
   }

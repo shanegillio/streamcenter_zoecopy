@@ -1,0 +1,11 @@
+{
+  "away": "Preston North End",
+  "expectedNextHop": "",
+  "home": "West Ham United",
+  "html": "<html><body>\n<nav><a href=\"/\">StreamEast</a></nav>\n<h1>West Ham United vs Preston North End</h1>\n<div class=\"se-player\" id=\"se-player-root\" data-state=\"gate\"><div class=\"se-gate\">Upgrade to watch</div></div>\n<div class=\"stream-alt-list\">\n<a class=\"stream-alt-item active stream-alt-item-pro\" href=\"/soccer/west-ham-united-vs-preston-north-end/1\">HD FOX</a>\n<a class=\"stream-alt-item stream-alt-item-pro\" href=\"/soccer/west-ham-united-vs-preston-north-end/2\">HD ESPN</a>\n</div>\n</body></html>",
+  "league": "premierLeague",
+  "name": "streameast-premium-only",
+  "notes": "Modelled on the real StreamEast West Ham page (2026-11-21): the player root is data-state=gate and every server is -pro. No free stream exists \u2014 the walk must not hop, and the page reads as premium only.",
+  "recordedAt": "2026-11-21T00:00:00Z",
+  "url": "https://v2.streameast.ga/soccer/west-ham-united-vs-preston-north-end/"
+}

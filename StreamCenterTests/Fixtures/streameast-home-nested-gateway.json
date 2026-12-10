@@ -1,0 +1,11 @@
+{
+  "away": "Boston Celtics",
+  "expectedNextHop": "https://v2.streameast.ga/nba/lakers-vs-celtics-123/",
+  "home": "Los Angeles Lakers",
+  "html": "<html><body>\n<nav><a href=\"/\">StreamEast</a> <a href=\"/nba\">NBA</a> <a href=\"/nfl\">NFL</a> <a href=\"/mlb\">MLB</a> <a href=\"https://auth.streamea.st/login/?return_to=https%3A%2F%2Fv2.streameast.ga%2Fconnect.php%3Fredirect%3D%252Fnba%252Flakers-vs-celtics-123%252F\">Login</a></nav>\n<h1>Live Sports</h1>\n<ul class=\"games\"><li>Boston Celtics @ Los Angeles Lakers &middot; 7:30 PM</li></ul>\n</body></html>",
+  "league": "nba",
+  "name": "streameast-home-nested-gateway",
+  "notes": "Synthetic: StreamEast homepage where the only link naming the game is the nested login gateway. The walk should unwrap both gateway levels and go straight to the game page, never into auth.streamea.st or connect.php.",
+  "recordedAt": "2026-11-21T00:00:00Z",
+  "url": "https://v2.streameast.ga/"
+}

@@ -16,132 +16,96 @@ enum GameURLResolver {
 
   /// Returns the deep-link game page on `sourceRoot`, or nil if reading the
   /// site didn't surface a confident match (caller falls back to the walk).
+  /// The root scrape goes through `CustomStreamSource.scrapeLinks`, so a tap
+  /// right after the listing refresh reuses its cached scrape (and gets the
+  /// same JSON-API links and dead-host TLD fallback).
   static func resolve(game: Game, sourceRoot: URL, timeout: TimeInterval = 12) async -> URL? {
     let root = rootURL(sourceRoot)
-    let rootLinks = await scrape(root, timeout: timeout)
+    let rootLinks = await CustomStreamSource(name: "", baseURL: root).scrapeLinks(timeout: timeout)
     guard !rootLinks.isEmpty else { return nil }
 
-    if let direct = matchGame(in: rootLinks, game: game, base: root) {
+    let matcher = GameTextMatcher(game)
+    if let direct = match(LinkHaystacks(rootLinks, base: root), game: game, matcher: matcher) {
       return direct
     }
-
-    // Use any cached site structure to prioritize section links that match
-    // the site's known game URL pattern over generic league keywords.
-    let domain = root.host ?? ""
-    let structure = await FoundationModelScraper.shared.cachedSiteStructure(forDomain: domain)
-
-    for section in sectionLinks(in: rootLinks, game: game, base: root, structure: structure).prefix(maxSections) {
-      let subLinks = await scrape(section, timeout: timeout)
-      if let direct = matchGame(in: subLinks, game: game, base: section) {
-        return direct
+    // Sections are scraped in parallel under one overall cap; the
+    // best-ranked section with a match wins.
+    let sections = Array(sectionLinks(in: rootLinks, game: game, base: root).prefix(maxSections))
+    guard !sections.isEmpty else { return nil }
+    let scan = Task {
+      await sections.concurrentMap { section -> URL? in
+        let subLinks = await CustomStreamSource.scrape(section, timeout: timeout)
+        return match(LinkHaystacks(subLinks, base: section), game: game, matcher: matcher)
       }
     }
-    return nil
+    return await scan.value(waitingUpTo: timeout + 2)?.lazy.compactMap { $0 }.first
   }
 
   // MARK: - Matching
 
-  /// A link is the game when both teams (or, for solo events, the one team)
-  /// appear in its href or text. The URL slug
-  /// (`/mlb/san-francisco-giants-chicago-cubs/123`) is the strongest,
-  /// least-spammy signal, so href is checked first.
-  ///
-  /// Each team is matched via its long tokens (full name + nickname words,
-  /// ≥4 chars, plain substring) OR its abbreviation (e.g. "wsh"/"ari", 2–3
-  /// chars, matched only as a whole word). The abbreviation path is what
-  /// lets abbreviation-routed sites — ppv.to's `/live/mlb/2026-06-07/wsh-ari`
-  /// — resolve directly instead of bouncing through the synthetic-click walk.
-  private static func matchGame(in links: [ScrapedLink], game: Game, base: URL) -> URL? {
-    let index = TeamAliasIndex.shared
-    guard index.hasTokens(forTeam: game.homeTeam) else { return nil }
-    let soloEvent = HomeView.normalizeForMatch(game.awayTeam).isEmpty
-
-    for link in links {
-      let key = " " + HomeView.normalizeForMatch(link.href) + " "
-      if index.matches(team: game.homeTeam, inPadded: key),
-         soloEvent || index.matches(team: game.awayTeam, inPadded: key),
-         let url = absolute(link.href, base: base) {
-        return url
-      }
-    }
-    for link in links {
-      let key = " " + HomeView.normalizeForMatch(link.text) + " "
-      if index.matches(team: game.homeTeam, inPadded: key),
-         soloEvent || index.matches(team: game.awayTeam, inPadded: key),
-         let url = absolute(link.href, base: base) {
-        return url
-      }
-    }
-    // No exact token hit. Fall back to the link that's most *name-similar* to
-    // both teams — catches spelling / transliteration variants the alias list
-    // doesn't enumerate. Conservative thresholds avoid following a wrong game.
-    return fuzzyMatchGame(in: links, game: game, base: base, soloEvent: soloEvent)
+  /// Token match first (same rules as the listing: href, then text). No exact
+  /// token hit → the link most *name-similar* to both teams, which catches
+  /// spelling / transliteration variants the alias list doesn't enumerate.
+  private static func match(_ haystacks: LinkHaystacks, game: Game,
+                            matcher: GameTextMatcher) -> URL? {
+    haystacks.firstURL(matching: matcher) ?? fuzzyMatchGame(in: haystacks, game: game)
   }
 
-  /// Picks the link whose text/href most closely resembles both team names by
-  /// character-bigram similarity. Requires a strong match on each team so a
-  /// loose coincidence can't win.
-  private static func fuzzyMatchGame(
-    in links: [ScrapedLink], game: Game, base: URL, soloEvent: Bool
-  ) -> URL? {
+  /// Picks the link whose text/href most closely resembles both teams by
+  /// character-bigram similarity — catching spellings the alias list doesn't
+  /// enumerate ("cubbs", "yankes"). Only team-specific words count (the
+  /// `TeamAliasIndex` tokens, never shared city words): scoring raw words let
+  /// "chicago" + "york" pick White Sox–Mets for Cubs–Yankees. Requires a
+  /// strong match on each team so a loose coincidence can't win.
+  static func fuzzyMatchGame(in haystacks: LinkHaystacks, game: Game) -> URL? {
     let minPerTeam = 0.78
+    let index = TeamAliasIndex.shared
+    let homeTerms = identifyingTerms(index.tokens(forTeam: game.homeTeam))
+    let awayTerms = game.awayTeam.isEmpty ? nil : identifyingTerms(index.tokens(forTeam: game.awayTeam))
+    guard !homeTerms.isEmpty, awayTerms.map({ !$0.isEmpty }) ?? true else { return nil }
     var best: (url: URL, score: Double)?
-    for link in links {
-      guard let url = absolute(link.href, base: base) else { continue }
-      let hay = HomeView.normalizeForMatch(link.text + " " + link.href)
-      let tokens = hay.split(separator: " ").map(String.init).filter { $0.count >= 3 }
+    for entry in haystacks.entries {
+      let words = (entry.textKey + entry.hrefKey).split(separator: " ").map(String.init)
+      // Adjacent pairs too, so "white sox" in a link meets the "whitesox" term.
+      let tokens = (words + zip(words, words.dropFirst()).map { $0 + $1 }).filter { $0.count >= 3 }
       guard !tokens.isEmpty else { continue }
-      let homeScore = teamSimilarity(game.homeTeam, tokens: tokens)
-      let awayScore = soloEvent ? 1.0 : teamSimilarity(game.awayTeam, tokens: tokens)
+      let homeScore = similarity(homeTerms, tokens)
+      let awayScore = awayTerms.map { similarity($0, tokens) } ?? 1.0
       guard homeScore >= minPerTeam, awayScore >= minPerTeam else { continue }
       let score = homeScore + awayScore
-      if score > (best?.score ?? 0) { best = (url, score) }
+      if score > (best?.score ?? 0) { best = (entry.url, score) }
     }
     return best?.url
   }
 
-  /// Best similarity between a team's name (whole, compacted, and per word) and
-  /// any token in the candidate link.
-  private static func teamSimilarity(_ team: String, tokens: [String]) -> Double {
-    let name = HomeView.normalizeForMatch(team)
-    guard !name.isEmpty else { return 0 }
-    let compact = name.replacingOccurrences(of: " ", with: "")
-    let words = name.split(separator: " ").map(String.init).filter { $0.count >= 4 }
+  /// A team's identifying alias tokens as single words: "cubs", and
+  /// multi-word ones compacted ("chicagocubs", "whitesox"). Abbreviations
+  /// are too short for bigram similarity.
+  private static func identifyingTerms(_ t: TeamAliasIndex.Tokens) -> [String] {
+    Array(Set(t.long.map { $0.replacingOccurrences(of: " ", with: "") }.filter { $0.count >= 4 }))
+  }
+
+  /// Best bigram similarity between any of `terms` and any link token.
+  private static func similarity(_ terms: [String], _ tokens: [String]) -> Double {
     var best = 0.0
-    for token in tokens {
-      best = max(best, StringSimilarity.dice(compact, token))
-      for word in words {
-        best = max(best, StringSimilarity.dice(word, token))
-      }
+    for term in terms {
+      for token in tokens { best = max(best, StringSimilarity.dice(term, token)) }
     }
     return best
   }
 
   /// League/section links worth following when the game isn't on the root,
-  /// best (most specific) first. When a cached SiteStructure is available, links
-  /// matching its gameURLPattern are ranked above generic league-keyword matches.
-  private static func sectionLinks(in links: [ScrapedLink], game: Game, base: URL,
-                                   structure: SiteStructure? = nil) -> [URL] {
+  /// best (most league-specific keyword) first.
+  private static func sectionLinks(in links: [ScrapedLink], game: Game, base: URL) -> [URL] {
     let keys = leagueKeys(game.league)
-    let gameURLPattern = structure?.gameURLPattern.lowercased() ?? ""
-    guard !keys.isEmpty || !gameURLPattern.isEmpty else { return [] }
+    guard !keys.isEmpty else { return [] }
     var scored: [(url: URL, rank: Int)] = []
     var seen = Set<String>()
     for link in links {
-      let hay = " " + HomeView.normalizeForMatch(link.text + " " + link.href) + " "
-      var rank = Int.max
-      // Rank 0: explicit site structure URL pattern match (highest confidence)
-      if !gameURLPattern.isEmpty && link.href.lowercased().contains(gameURLPattern) {
-        rank = 0
-      }
-      // Rank 1+: league keyword matches (league-specific terms first)
-      for (i, key) in keys.enumerated() where hay.contains(" \(key) ") || hay.contains(key) {
-        rank = min(rank, i + 1)
-      }
-      guard rank != Int.max, let url = absolute(link.href, base: base) else { continue }
-      let key = url.absoluteString
-      if seen.contains(key) { continue }
-      seen.insert(key)
+      let hay = TeamAliasIndex.normalizeForMatch(link.text + " " + link.href)
+      guard let rank = keys.firstIndex(where: { hay.contains($0) }),
+            let url = URL(string: link.href, relativeTo: base)?.absoluteURL,
+            seen.insert(url.absoluteString).inserted else { continue }
       scored.append((url, rank))
     }
     return scored.sorted { $0.rank < $1.rank }.map(\.url)
@@ -178,29 +142,11 @@ enum GameURLResolver {
 
   // MARK: - Helpers
 
-  private static func absolute(_ href: String, base: URL) -> URL? {
-    URL(string: href, relativeTo: base)?.absoluteURL
-  }
-
   static func rootURL(_ url: URL) -> URL {
     var comp = URLComponents()
     comp.scheme = url.scheme ?? "https"
     comp.host = url.host
     comp.port = url.port
     return comp.url ?? url
-  }
-
-  /// Renders the page in a headless WKWebView and returns its anchors.
-  /// Recovers from a dead host (TLD seizure) via the same HostFallback
-  /// used elsewhere, so a `.plus` going down doesn't break resolution.
-  private static func scrape(_ url: URL, timeout: TimeInterval) async -> [ScrapedLink] {
-    let scraper = await MainActor.run { WebViewScraper() }
-    let result = await scraper.scrapeWithDiagnostic(url: url, timeout: timeout)
-    if !result.links.isEmpty { return result.links }
-    if let fallback = await HostFallback.shared.tryVariants(of: url) {
-      let scraper2 = await MainActor.run { WebViewScraper() }
-      return await scraper2.scrapeWithDiagnostic(url: fallback, timeout: timeout).links
-    }
-    return result.links
   }
 }

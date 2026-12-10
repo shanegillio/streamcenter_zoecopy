@@ -211,25 +211,44 @@ enum SportLeague: String, CaseIterable, Identifiable, Codable, Hashable {
     }
   }
 
+  /// Logos ESPN only offers in dark ink (Liga MX: navy text, and its "dark"
+  /// variant is an outdated mark), drawn on a light badge to stay readable.
+  var logoNeedsLightBackdrop: Bool { self == .ligaMx }
+
+  /// ESPN's dark-background league logos (the `500-dark` variants from its
+  /// scoreboard feed, verified 2026-11-21): the channel column and Settings
+  /// they're drawn on are dark purple.
   var leagueLogoURL: URL? {
+    let path: String
     switch self {
-    case .nfl:          return URL(string: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png")
-    case .nba:          return URL(string: "https://a.espncdn.com/i/teamlogos/leagues/500/nba.png")
-    case .mlb:          return URL(string: "https://a.espncdn.com/i/teamlogos/leagues/500/mlb.png")
-    case .nhl:          return URL(string: "https://a.espncdn.com/i/teamlogos/leagues/500/nhl.png")
-    case .wnba:         return URL(string: "https://a.espncdn.com/i/teamlogos/leagues/500/wnba.png")
-    case .premierLeague: return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/23.png")
-    case .laLiga:       return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/15.png")
-    case .serieA:       return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/12.png")
-    case .bundesliga:   return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/10.png")
-    case .mls:          return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/19.png")
-    case .ligaMx:       return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/11.png")
-    case .ligue1:       return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/9.png")
-    case .championsLeague: return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png")
-    case .europaLeague: return URL(string: "https://a.espncdn.com/i/leaguelogos/soccer/500/2310.png")
-    case .eredivisie:   return nil
-    default:            return nil
+    case .nfl:             path = "i/teamlogos/leagues/500-dark/nfl.png"
+    case .nba:             path = "combiner/i?img=/i/teamlogos/leagues/500-dark/nba.png&w=500&h=500&transparent=true"
+    case .wnba:            path = "i/teamlogos/leagues/500-dark/wnba.png"
+    case .mlb:             path = "combiner/i?img=/i/teamlogos/leagues/500-dark/mlb.png&w=500&h=500&transparent=true"
+    case .nhl:             path = "i/teamlogos/leagues/500-dark/nhl.png"
+    case .ncaaf:           path = "redesign/assets/img/icons/NCAASports_Football.png"
+    case .ncaab:           path = "redesign/assets/img/icons/NCAASports_MensBasketball.png"
+    case .premierLeague:   path = "i/leaguelogos/soccer/500-dark/23.png"
+    case .laLiga:          path = "i/leaguelogos/soccer/500-dark/15.png"
+    case .serieA:          path = "i/leaguelogos/soccer/500-dark/12.png"
+    case .bundesliga:      path = "i/leaguelogos/soccer/500-dark/10.png"
+    case .ligue1:          path = "i/leaguelogos/soccer/500-dark/9.png"
+    case .eredivisie:      path = "i/leaguelogos/soccer/500-dark/11.png"
+    case .mls, .soccer:    path = "i/leaguelogos/soccer/500-dark/19.png"
+    case .ligaMx:          path = "i/leaguelogos/soccer/500/22.png"  // no usable dark variant
+    case .championsLeague: path = "i/leaguelogos/soccer/500-dark/2.png"
+    case .europaLeague:    path = "i/leaguelogos/soccer/500-dark/2310.png"
+    case .worldCup:        path = "i/leaguelogos/soccer/500-dark/4.png"
+    case .clubWorldCup:    path = "i/leaguelogos/soccer/500-dark/1932.png"
+    case .euros:           path = "i/leaguelogos/soccer/500-dark/74.png"
+    case .copaAmerica:     path = "i/leaguelogos/soccer/500-dark/83.png"
+    case .nationsLeague:   path = "i/leaguelogos/soccer/500-dark/2395.png"
+    case .f1:              path = "combiner/i?img=/i/teamlogos/leagues/500/f1.png"
+    case .nascar:          path = "combiner/i?img=/redesign/assets/img/icons/ESPN-icon-NASCAR.png"
+    case .ufc, .mma:       path = "i/teamlogos/leagues/500/ufc.png"
+    default:               return nil
     }
+    return URL(string: "https://a.espncdn.com/" + path)
   }
 
   /// Typical broadcast length for one game in this league, in minutes.
