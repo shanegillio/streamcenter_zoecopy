@@ -11,12 +11,10 @@ struct SettingsView: View {
 
   var body: some View {
     List {
-      // Custom large title — the system large title renders in the default
-      // (dark) label color, which is invisible on the dark-purple background,
-      // so we draw our own white one here.
+      // Custom large title, sized and inset to line up with the rows.
       Text("Settings")
         .font(.system(size: 34, weight: .bold))
-        .foregroundStyle(GuideTheme.onChrome)
+        .foregroundStyle(GuideTheme.text)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 12, leading: 18, bottom: 2, trailing: 18))
@@ -62,7 +60,7 @@ struct SettingsView: View {
           }
           .padding(.vertical, 2)
         }
-        .tint(.accentColor)
+        .tint(GuideTheme.brandRed)
         .listRowBackground(GuideTheme.chromeColumn)
         if miniTV {
           Picker(selection: $tvColorRaw) {
@@ -95,7 +93,7 @@ struct SettingsView: View {
               .foregroundStyle(GuideTheme.onChrome)
           }
         }
-        .tint(.accentColor)
+        .tint(GuideTheme.brandRed)
         .listRowBackground(GuideTheme.chromeColumn)
         purpleNavLink(destination: DiagnosticsView()) {
           HStack(spacing: 12) {
@@ -123,7 +121,7 @@ struct SettingsView: View {
     }
     .listStyle(.insetGrouped)
     .scrollContentBackground(.hidden)
-    .background(GuideTheme.chromeHeader)
+    .background(GuideTheme.background)
     .navigationTitle("")
     .navigationBarTitleDisplayMode(.inline)
     .darkNavigationBar()
@@ -154,18 +152,18 @@ struct SettingsView: View {
     .padding(.vertical, 2)
   }
 
-  /// White section header on the dark-purple settings list.
+  /// Section header on the plain settings background.
   private func sectionHeader(_ text: String) -> some View {
     Text(text)
       .font(.footnote.weight(.semibold))
-      .foregroundStyle(GuideTheme.onChrome)
+      .foregroundStyle(GuideTheme.text)
   }
 
-  /// Dimmed section footer on the dark-purple settings list.
+  /// Dimmed section footer on the plain settings background.
   private func sectionFooter(_ text: String) -> some View {
     Text(text)
       .font(.footnote)
-      .foregroundStyle(GuideTheme.onChromeDim)
+      .foregroundStyle(GuideTheme.textDim)
   }
 }
 
@@ -466,25 +464,23 @@ private struct AddSourcePopup: View {
 // MARK: - Shared settings styling
 
 extension View {
-  /// Common dark-purple, inset-grouped list chrome shared by every
-  /// settings sub-page so they all match the Settings look: purple
-  /// background, tinted nav bar, and a light (white) inline title.
+  /// Common inset-grouped list chrome shared by every settings sub-page so
+  /// they all match the Settings look: the home screen's plain background
+  /// (white / black) with blue rows.
   func darkSettingsList() -> some View {
     self
       .listStyle(.insetGrouped)
       .scrollContentBackground(.hidden)
-      .background(GuideTheme.chromeHeader)
+      .background(GuideTheme.background)
       .navigationBarTitleDisplayMode(.inline)
       .darkNavigationBar()
   }
 
-  /// The guide's dark-purple chrome on the navigation bar, with light (white)
-  /// title and buttons so they stay readable.
+  /// The home screen's plain background (white / black) on the navigation bar.
   func darkNavigationBar() -> some View {
     self
-      .toolbarBackground(GuideTheme.chromeHeader, for: .navigationBar)
+      .toolbarBackground(GuideTheme.background, for: .navigationBar)
       .toolbarBackground(.visible, for: .navigationBar)
-      .toolbarColorScheme(.dark, for: .navigationBar)
   }
 }
 
@@ -641,7 +637,7 @@ struct LeagueOrderView: View {
       } footer: {
         Text("Drag to reorder. Leagues with a game on now are listed first, then the rest — both in this order.")
           .font(.footnote)
-          .foregroundStyle(GuideTheme.onChromeDim)
+          .foregroundStyle(GuideTheme.textDim)
       }
 
       Section {
@@ -707,7 +703,7 @@ struct HiddenLeaguesView: View {
       } footer: {
         Text("Hidden leagues don't appear in the guide. Added leagues go to the bottom of your order.")
           .font(.footnote)
-          .foregroundStyle(GuideTheme.onChromeDim)
+          .foregroundStyle(GuideTheme.textDim)
       }
     }
     .navigationTitle("Hidden")

@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Theme
 //
 // The app now follows the system light/dark appearance, styled like standard
-// iOS (grouped backgrounds + white/dark cards) with the app's indigo accent
+// iOS (grouped backgrounds + white/dark cards) with the app's bright blue accent
 // running through it. Colors are centralized here so the home screen, guide
 // grid, and settings all match and all adapt to the active color scheme.
 
@@ -35,27 +35,29 @@ enum GuideTheme {
   /// Chrome framing the guide, in two tiers: the top date/time header is the
   /// darkest, and the left channel column sits a step lighter, with the game
   /// blocks (`panelBright` = the accent) lightest of all.
-  /// Top date bar + time header — the darkest tier (#3B4664).
-  static let chromeHeader = Color(red: 0x3B / 255, green: 0x46 / 255, blue: 0x64 / 255)
-  /// Left channel column — a step lighter than the header (#485687).
-  static let chromeColumn = Color(red: 0x48 / 255, green: 0x56 / 255, blue: 0x87 / 255)
+  /// All three are light, bubbly steps of one blue taken from the app icon,
+  /// so the app feels bright and fun rather than an old, drab TV guide.
+  /// Top date bar + time header — the deepest step (#3D72EB).
+  static let chromeHeader = Color(red: 0x3D / 255, green: 0x72 / 255, blue: 0xEB / 255)
+  /// Left channel column — one step lighter (#5089F5).
+  static let chromeColumn = Color(red: 0x50 / 255, green: 0x89 / 255, blue: 0xF5 / 255)
   /// Primary / secondary text drawn on top of the chrome shades.
   static let onChrome = Color.white
-  static let onChromeDim = Color.white.opacity(0.7)
+  static let onChromeDim = Color.white.opacity(0.8)
   /// Darkish-yellow tint for the channel column's fallback (no-logo) glyphs.
   static let channelIcon = Color(red: 0.83, green: 0.64, blue: 0.12)
-  /// A lighter, livelier take on the app icon's red, for the Settings icons.
-  static let brandRed = Color(red: 1.0, green: 0.36, blue: 0.34)
+  /// A light, bubbly take on the app icon's red (#FF6B66), for the Settings
+  /// icons and the watched game.
+  static let brandRed = Color(red: 1.0, green: 0.42, blue: 0.40)
   /// Selected (watched) game block tint (reads well on both appearances). Used
   /// for its outline and "LIVE" dot.
-  static let live = Color(red: 0.80, green: 0.22, blue: 0.24)
-  /// The selected block uses a light-red fill (instead of a solid red one) so
-  /// the red "now" line stays visible through it; paired with the `live` outline.
-  static let liveFill = Color(light: Color(red: 0.99, green: 0.89, blue: 0.90),
-                             dark: Color(red: 0.32, green: 0.11, blue: 0.13))
-  /// Text drawn on the selected (light-red) block.
-  static let liveText = Color(light: Color(red: 0.72, green: 0.13, blue: 0.16),
-                             dark: Color(red: 1.0, green: 0.62, blue: 0.64))
+  static let live = brandRed
+  /// The selected block uses a light pink fill (instead of a solid red one) so
+  /// the red "now" line stays visible through it; paired with the `live`
+  /// outline. Pink in both appearances, so the guide stays bright.
+  static let liveFill = Color(red: 1.0, green: 0.86, blue: 0.86)
+  /// Text drawn on the selected (light pink) block.
+  static let liveText = Color(red: 0.84, green: 0.16, blue: 0.20)
   /// Hairline separators between rows / channels.
   static let separator = Color(light: Color.black.opacity(0.12),
                               dark: Color.white.opacity(0.12))
@@ -524,14 +526,14 @@ struct GuideGameBlock: View {
     // stays visible through it) with a thick red outline — so it stands out
     // from the rest of the guide, live or not, which all stay blue.
     .background(
-      RoundedRectangle(cornerRadius: 12)
+      RoundedRectangle(cornerRadius: 16)
         .fill(isSelected ? GuideTheme.liveFill : GuideTheme.panelBright)
     )
     .overlay(
-      RoundedRectangle(cornerRadius: 12)
+      RoundedRectangle(cornerRadius: 16)
         .stroke(isSelected ? GuideTheme.live : Color.clear, lineWidth: 6)
     )
-    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .clipShape(RoundedRectangle(cornerRadius: 16))
   }
 
   /// Whether per-team logos exist for this game. Single-team events and
