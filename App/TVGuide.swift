@@ -52,8 +52,7 @@ enum GuideTheme {
   /// Selected (watched) game block tint (reads well on both appearances). Used
   /// for its outline and "LIVE" dot.
   static let live = brandRed
-  /// The selected block uses a light pink fill (instead of a solid red one) so
-  /// the red "now" line stays visible through it; paired with the `live`
+  /// The selected block uses a light pink fill, paired with the `live`
   /// outline. Pink in both appearances, so the guide stays bright.
   static let liveFill = Color(red: 1.0, green: 0.86, blue: 0.86)
   /// Text drawn on the selected (light pink) block.
@@ -79,15 +78,6 @@ enum GuideTheme {
   static let rowHeight: CGFloat = 130
   static let channelColumnWidth: CGFloat = 64
   static let headerHeight: CGFloat = 34
-  /// Minimum rendered width for a block, regardless of how little time the
-  /// game has left. The guide is styled like a TV listing, so a game that's
-  /// nearly over (or in overtime) still gets a full, readable card rather than
-  /// shrinking to an unreadable sliver — at the cost of the block no longer
-  /// matching the game's literal remaining time. 225 pt ≈ 90 minutes at the
-  /// current scale — wide enough to keep each team name on a single line. The
-  /// row-packer measures against this same width, so wider blocks just push
-  /// concurrent games onto additional channel rows instead of overlapping.
-  static let minBlockWidth: CGFloat = 225
   /// Horizontal gutter trimmed from each block so adjacent games don't touch.
   static let blockGap: CGFloat = 3
 }
@@ -213,7 +203,7 @@ enum TVGuideLayout {
     let dayEnd = endOfDay(now, cal: cal)
     var maxEnd = now.addingTimeInterval(2 * 60 * 60)
     for g in games where startTime(for: g, now: now) < dayEnd {
-      let e = endTime(for: g, now: now)
+      let e = renderEndTime(for: g, now: now, windowStart: start)
       if e > maxEnd { maxEnd = e }
     }
     return Axis(start: start, end: maxEnd)
@@ -227,14 +217,27 @@ enum TVGuideLayout {
     return cal.date(from: c) ?? date
   }
 
-  /// The time at which a game's *rendered* block ends. This is its real end,
-  /// but never less than the minimum-block-width's worth of time measured from
-  /// where the block is actually drawn (its start clamped into the window).
-  /// Packing against this — rather than the raw end — guarantees the next game
-  /// on a row can't visually overlap even a tiny or mostly-elapsed block.
+  /// The narrowest a game's block may be: wide enough to show its longer team
+  /// name in full (logo, name and padding as `GuideGameBlock` lays them out),
+  /// so names never truncate however little of the game is left.
+  static func minBlockWidth(for game: Game) -> CGFloat {
+    let font = UIFont.systemFont(ofSize: 18, weight: .bold)
+    let nameWidth = [game.homeTeam, game.awayTeam]
+      .map { ($0 as NSString).size(withAttributes: [.font: font]).width }
+      .max() ?? 0
+    // 14 pt padding each side, 30 pt logo + 10 pt spacing, the gutter trimmed
+    // between blocks, and a little slack for rounding.
+    return ceil(nameWidth) + 14 * 2 + 30 + 10 + GuideTheme.blockGap + 4
+  }
+
+  /// The time at which a game's *rendered* block ends: its real end (so a game
+  /// just starting spans its full length), but never less than the width its
+  /// team names need, measured from where the block is actually drawn (its
+  /// start clamped into the window). Packing against this — rather than the
+  /// raw end — guarantees the next game on a row can't visually overlap.
   static func renderEndTime(for game: Game, now: Date, windowStart: Date) -> Date {
     let drawnStart = max(startTime(for: game, now: now), windowStart)
-    let minMinutes = Double(GuideTheme.minBlockWidth / GuideTheme.pointsPerMinute)
+    let minMinutes = Double(minBlockWidth(for: game) / GuideTheme.pointsPerMinute)
     let minEnd = drawnStart.addingTimeInterval(minMinutes * 60)
     return max(endTime(for: game, now: now), minEnd)
   }
@@ -347,14 +350,6 @@ struct TVGuideView: View {
               )
               Divider().overlay(GuideTheme.separator)
             }
-          }
-          // Red "now" line spanning the header + all rows (visual only).
-          .overlay(alignment: .topLeading) {
-            Rectangle()
-              .fill(Color.red)
-              .frame(width: 2)
-              .offset(x: axis.x(for: now))
-              .allowsHitTesting(false)
           }
         }
         .frame(width: max(0, availableWidth - GuideTheme.channelColumnWidth))
@@ -486,7 +481,7 @@ struct GuideTimelineRow: View {
         // column.
         let leadingInset: CGFloat = 5
         let x = max(leadingInset, axis.x(for: start))
-        let w = max(GuideTheme.minBlockWidth, axis.x(for: end) - x)
+        let w = max(TVGuideLayout.minBlockWidth(for: game), axis.x(for: end) - x)
         // Trim a few points off each block's width so consecutive games on a
         // row never visually touch — a small gutter between cards.
         GuideGameBlock(game: game, isSelected: game.id == selectedGameID)
@@ -522,9 +517,9 @@ struct GuideGameBlock: View {
     .padding(.horizontal, 14)
     .padding(.vertical, 8)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    // Only the watched game is red — a light-red fill (so the red now-line
-    // stays visible through it) with a thick red outline — so it stands out
-    // from the rest of the guide, live or not, which all stay blue.
+    // Only the watched game is red — a light-red fill with a thick red
+    // outline — so it stands out from the rest of the guide, live or not,
+    // which all stay blue.
     .background(
       RoundedRectangle(cornerRadius: 16)
         .fill(isSelected ? GuideTheme.liveFill : GuideTheme.panelBright)
