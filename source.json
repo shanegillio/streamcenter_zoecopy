@@ -26,13 +26,13 @@
       "versions": [
         {
           "version": "0.1",
-          "date": "2026-12-09",
-          "size": 6706205,
+          "date": "2026-12-10",
+          "size": 6706209,
           "downloadURL": "https://github.com/shanegillio/streamcenter_zoecopy/releases/download/v0.1/StreamCenter-0.1.ipa",
           "localizedDescription": "Initial beta",
-          "buildVersion": "1",
+          "buildVersion": "2",
           "minOSVersion": "17.0",
-          "sha256": "38c9412d116d3761a6ea69b44323b4283971c3b2612f05a7ce974721ca295093"
+          "sha256": "123c6922178d0ebdb2acfae0fd1f4369852a165182964f1a77e864e730eb6387"
         }
       ],
       "appPermissions": {
